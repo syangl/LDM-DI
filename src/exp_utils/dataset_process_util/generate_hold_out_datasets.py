@@ -16,6 +16,7 @@ import clip
 from transformers import AutoTokenizer
 from exp_utils.config_util.attack_config import attack_args, HOLD_OUT_OUTPUT_DIR, OUTPUT_ROOT_PATH
 from exp_utils.load_util.load_data import create_dataset_dataloader
+from exp_utils.dataset_process_util.distribution_metrics import compute_texture_metrics
 
 
 TARGET_TOTAL_SAMPLES = 1000
@@ -38,25 +39,7 @@ def save_metadata_only(df, output_file):
 
 
 def compute_metrics(imgs):
-    metrics = {}
-    gray = imgs.mean(dim=1, keepdim=True)
-    kernel = torch.tensor([[0, 1, 0], [1, -4, 1], [0, 1, 0]], dtype=torch.float32, device=DEVICE).view(1, 1, 3, 3)
-    edges = F.conv2d(gray, kernel, padding=1)
-    metrics['laplacian'] = torch.var(edges, dim=[1, 2, 3]).cpu().numpy()
-
-    f = torch.fft.fft2(gray.squeeze(1))
-    fshift = torch.fft.fftshift(f)
-    magnitude = torch.abs(fshift)
-    rows, cols = gray.shape[-2:]
-    crow, ccol = rows // 2, cols // 2
-    r = int(min(rows, cols) * 0.1)
-    y, x = torch.meshgrid(torch.arange(rows), torch.arange(cols), indexing='ij')
-    mask = ((x.to(DEVICE) - ccol)**2 + (y.to(DEVICE) - crow)**2) <= r**2
-    total_energy = torch.sum(magnitude, dim=[1, 2])
-    low_energy = torch.sum(magnitude * mask, dim=[1, 2])
-    metrics['fft'] = ((total_energy - low_energy) / (total_energy + 1e-8)).cpu().numpy()
-
-    return metrics
+    return compute_texture_metrics(imgs)
 
 
 def prepare_datasets(dataloaders, clip_model):
@@ -86,6 +69,9 @@ def prepare_datasets(dataloaders, clip_model):
                     'embedding': embeddings[i],
                 })
     df = pd.DataFrame(metadata_list)
+    df['original_index'] = df['original_index'].astype(int)
+    df.attrs['texture_fft_axes'] = 'spatial'
+    df.attrs['image_resolution'] = 224
     return df
 
 
@@ -190,7 +176,7 @@ if __name__ == "__main__":
         dataloaders[name] = dl
 
     print("Loading CLIP model...")
-    clip_model, _ = clip.load("ViT-B/32", device=DEVICE)
+    clip_model, _ = clip.load(os.environ.get("CLIP_MODEL_PATH", "ViT-B/32"), device=DEVICE)
     clip_model.eval()
 
     prepared_df = prepare_datasets(dataloaders, clip_model=clip_model)

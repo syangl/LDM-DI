@@ -11,7 +11,7 @@ import time
 import pandas as pd
 
 
-def main(results, output, global_seed=12345):
+def main(results, output, global_seed=12345, prepared_features=None):
     analysis = output / 'plot_analyze'
     analysis.mkdir(parents=True, exist_ok=True)
     scripts = Path(__file__).resolve().parent
@@ -24,6 +24,8 @@ def main(results, output, global_seed=12345):
         command = [sys.executable, str(scripts / 'rq2_rq5_hyperparameter_analysis.py'),
                    '--results', str(results), '--output', str(output), '--case', case,
                    '--global_seed', str(global_seed)]
+        if prepared_features is not None:
+            command += ['--prepared_features', str(prepared_features)]
         subprocess.run(command, check=True)
     rq6 = analysis / 'RQ6_dataset_size'
     rq6.mkdir(exist_ok=True)
@@ -62,5 +64,6 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, default=Path(__file__).resolve().parents[3] / 'exp_data',
                         help='Output root for figures, tables, and calibration pools')
     parser.add_argument('--global_seed', type=int, default=12345)
+    parser.add_argument('--prepared_features', type=Path, help='Image-feature table for the saved RQ2/RQ5 pairs')
     args = parser.parse_args()
-    main(args.results.resolve(), args.output.resolve(), args.global_seed)
+    main(args.results.resolve(), args.output.resolve(), args.global_seed, args.prepared_features)

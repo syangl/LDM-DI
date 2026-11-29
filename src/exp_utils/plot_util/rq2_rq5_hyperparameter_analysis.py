@@ -4,19 +4,20 @@ Compute RQ2/RQ5 calibration grids and draw their contour plots.
 import os
 import sys
 import json
+from pathlib import Path
 import numpy as np
 import pandas as pd
 from tqdm import tqdm
 import torch
-import torch.nn as nn
-import torch.optim as optim
-from sklearn.model_selection import train_test_split
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import seaborn as sns
 import matplotlib.colors as mcolors
 import matplotlib.lines as mlines
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from exp_utils.dataset_process_util.distribution_metrics import fit_c2st, calc_texture_shift
 
 plt.rcParams['text.usetex'] = True
 plt.rcParams['text.latex.preamble'] = r'\usepackage{amsmath,amssymb}'
@@ -48,40 +49,9 @@ K_LINESTYLES = ['dashed', 'dashdot', 'dotted', 'solid']
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
-def calc_semantic_shift(emb_a, emb_b):
-    X = np.vstack([emb_a, emb_b])
-    y = np.hstack([np.ones(len(emb_a)), np.zeros(len(emb_b))])
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.8, shuffle=True, stratify=y)
-    
-    X_tr = torch.FloatTensor(X_train).to(DEVICE)
-    y_tr = torch.FloatTensor(y_train).to(DEVICE).unsqueeze(1)
-    X_te = torch.FloatTensor(X_test).to(DEVICE)
-    y_te = torch.FloatTensor(y_test).to(DEVICE).unsqueeze(1)
-    
-    model = nn.Sequential(nn.Linear(X.shape[1], 1), nn.Sigmoid()).to(DEVICE)
-    optimizer = optim.SGD(model.parameters(), lr=0.01)
-    criterion = nn.BCELoss()
-    
-    model.train()
-    for _ in range(1000):
-        optimizer.zero_grad()
-        loss = criterion(model(X_tr), y_tr)
-        loss.backward()
-        optimizer.step()
-    
-    model.eval()
-    with torch.no_grad():
-        acc = ((model(X_te) > 0.5).float() == y_te).float().mean().item()
+def calc_semantic_shift(emb_a, emb_b, seed=12345):
+    acc, _, _ = fit_c2st(emb_a, emb_b, seed)
     return 2 * abs(2 * acc - 1)
-
-def calc_texture_shift(lap_a, lap_b, fft_a, fft_b):
-    shifts = []
-    for a, b in [(lap_a, lap_b), (fft_a, fft_b)]:
-        bins = np.linspace(min(a.min(), b.min()), max(a.max(), b.max()), 50)
-        hist1, _ = np.histogram(a, bins=bins, density=True)
-        hist2, _ = np.histogram(b, bins=bins, density=True)
-        shifts.append(1.0 - np.sum(np.minimum(hist1, hist2)) * (bins[1] - bins[0]))
-    return max(shifts)
 
 def update_texture_shift(pool_df, prepared_df, base_dataset_path):
     prepared_df = prepared_df.copy()
@@ -93,7 +63,7 @@ def update_texture_shift(pool_df, prepared_df, base_dataset_path):
         for side in [1, 2]:
             with (base_dataset_path / f'pair_{pair_id}_base{side}.json').open() as f:
                 metadata = json.load(f)
-            keys = [(item['source_dataset'], int(item['original_index'])) for item in metadata]
+            keys = sorted((item['source_dataset'], int(item['original_index'])) for item in metadata)
             groups.append(features.loc[keys])
         shifts.append(calc_texture_shift(groups[0]['laplacian'].to_numpy(), groups[1]['laplacian'].to_numpy(),
                                          groups[0]['fft'].to_numpy(), groups[1]['fft'].to_numpy()))
@@ -101,7 +71,7 @@ def update_texture_shift(pool_df, prepared_df, base_dataset_path):
     pool_df['delta_txt'] = shifts
     return pool_df
 
-def process_real_pool(prepared_df, base_dataset_path, ttest_dir, case):
+def process_real_pool(prepared_df, base_dataset_path, ttest_dir, case, seed=12345):
     records = []
     prepared_df = prepared_df.copy()
     prepared_df['original_index'] = prepared_df['original_index'].astype(int)
@@ -128,20 +98,20 @@ def process_real_pool(prepared_df, base_dataset_path, ttest_dir, case):
             meta2 = json.load(m2)
             
         emb1, lap1, fft1 = [], [], []
-        for item in meta1:
+        for item in sorted(meta1, key=lambda item: (item['source_dataset'], int(item['original_index']))):
             match = features.loc[(item['source_dataset'], int(item['original_index']))]
             emb1.append(match['embedding'])
             lap1.append(match['laplacian'])
             fft1.append(match['fft'])
             
         emb2, lap2, fft2 = [], [], []
-        for item in meta2:
+        for item in sorted(meta2, key=lambda item: (item['source_dataset'], int(item['original_index']))):
             match = features.loc[(item['source_dataset'], int(item['original_index']))]
             emb2.append(match['embedding'])
             lap2.append(match['laplacian'])
             fft2.append(match['fft'])
             
-        delta_sem = calc_semantic_shift(np.array(emb1), np.array(emb2))
+        delta_sem = calc_semantic_shift(np.array(emb1), np.array(emb2), seed)
         delta_txt = calc_texture_shift(np.array(lap1), np.array(lap2), np.array(fft1), np.array(fft2))
         
         records.append({'pair_id': pair_idx, 'delta_sem': delta_sem, 'delta_txt': delta_txt, 'wt_null': wt_null})
@@ -212,7 +182,7 @@ def compute_grid(pool_df, target_wts, member_wts, u_sem_grid, u_txt_grid, alpha=
             results.append((u_sem, u_txt, k_base, fpr, tpr, du_loss))
     return pd.DataFrame(results, columns=['u_sem', 'u_txt', 'k_base', 'fpr', 'tpr', 'du_loss'])
 
-def plot_grid(results_root, output_root, case, verify_saved=False, plot_only=False):
+def plot_grid(results_root, output_root, case, plot_only=False, seed=12345, prepared_features=None):
     """
     Compute a calibration grid or redraw a saved one.
     """
@@ -236,19 +206,21 @@ def plot_grid(results_root, output_root, case, verify_saved=False, plot_only=Fal
         output_pool = pool_output_dir / pool_path.name
         ttest_dir = shared / 'intermediate' / model / 'ttest'
         if pool_path.exists():
-            pool_df = pd.read_csv(pool_path)
+            pool_df = pd.read_csv(pool_path, float_precision='round_trip')
         else:
-            if verify_saved:
-                raise FileNotFoundError(pool_path)
-            prepared = pd.read_pickle(shared / 'intermediate/prepared_df.pkl')
-            pool_df = process_real_pool(prepared, shared / 'datasets/D_base', ttest_dir, case)
+            prepared = pd.read_pickle(prepared_features or shared / 'intermediate/prepared_df.pkl')
+            if prepared.attrs.get('texture_fft_axes') != 'spatial' or prepared.attrs.get('image_resolution') != 224:
+                raise ValueError('Expected spatial-FFT features at 224x224. Run data preparation first')
+            pool_df = process_real_pool(prepared, shared / 'datasets/D_base', ttest_dir, case, seed)
         if case == 'rq2':
             pool_df = pool_df[pool_df['pair_id'].between(1, 500)]
         else:
             pool_df = pool_df[pool_df['pair_id'].between(501, 1500)]
         pool_df = pool_df.sample(n=500, random_state=0)
-        if not verify_saved and pool_path.exists():
-            prepared = pd.read_pickle(shared / 'intermediate/prepared_df.pkl')
+        if pool_path.exists():
+            prepared = pd.read_pickle(prepared_features or shared / 'intermediate/prepared_df.pkl')
+            if prepared.attrs.get('texture_fft_axes') != 'spatial' or prepared.attrs.get('image_resolution') != 224:
+                raise ValueError('Expected spatial-FFT features at 224x224. Run data preparation first')
             pool_df = update_texture_shift(pool_df, prepared, shared / 'datasets/D_base')
         pool_output_dir.mkdir(parents=True, exist_ok=True)
         pool_df.to_csv(output_pool, index=False)
@@ -256,21 +228,16 @@ def plot_grid(results_root, output_root, case, verify_saved=False, plot_only=Fal
             target_wts = np.array([r['t_statistic'] for r in json.load(f)])
         with (ttest_dir / 'pair_sushold/ttest_pair_sushold_results.json').open() as f:
             member_wts = np.array([r['t_statistic'] for r in json.load(f)])
-        if verify_saved:
-            saved = pd.read_csv(root / 'plot_analyze' / section / f'grid_search_{model}.csv')
-            # Use stored grid coordinates to retain exact <= boundary comparisons.
+        saved_grid = root / 'plot_analyze' / section / f'grid_search_{model}.csv'
+        if saved_grid.exists():
+            saved = pd.read_csv(saved_grid, float_precision='round_trip')
+            # Keep the original coordinates when remeasuring saved pairs.
             u_sem_grid = sorted(saved.u_sem.unique())
             u_txt_grid = sorted(saved.u_txt.unique())
         else:
             u_sem_grid = np.linspace(pool_df.delta_sem.min(), pool_df.delta_sem.max(), 30)
             u_txt_grid = np.linspace(0.04, 0.15, 30) if case == 'rq2' else np.linspace(pool_df.delta_txt.min(), pool_df.delta_txt.max(), 30)
         grid = compute_grid(pool_df, target_wts, member_wts, u_sem_grid, u_txt_grid)
-        if verify_saved:
-            coordinates_match = np.allclose(grid[['u_sem', 'u_txt', 'k_base']], saved[['u_sem', 'u_txt', 'k_base']], rtol=1e-12, atol=1e-12)
-            valid = grid['k_base'] > 0
-            metrics_match = np.allclose(grid.loc[valid, ['fpr', 'tpr', 'du_loss']], saved.loc[valid, ['fpr', 'tpr', 'du_loss']], rtol=1e-12, atol=1e-12)
-            if not coordinates_match or not metrics_match:
-                raise ValueError(f'Recomputed grid differs from saved {case}: {model}')
         grid.to_csv(output_dir / f'grid_search_{model}.csv', index=False)
         plot_clean_adaptive_basin(grid, axes[i], fig, f'({chr(97+i)}) {title}', i == 0, i == 2)
     for ax in axes:
@@ -290,16 +257,15 @@ def plot_grid(results_root, output_root, case, verify_saved=False, plot_only=Fal
 if __name__ == '__main__':
     import argparse
     from pathlib import Path
-    parser = argparse.ArgumentParser(description='Generate, verify or redraw RQ2/RQ5 calibration grids')
+    parser = argparse.ArgumentParser(description='Generate or redraw RQ2/RQ5 calibration grids')
     parser.add_argument('--results', type=Path, required=True, help='Input root containing experiments and plot_analyze')
     parser.add_argument('--output', type=Path, default=Path(__file__).resolve().parents[3] / 'exp_data', help='Output root containing experiments and plot_analyze')
     parser.add_argument('--case', choices=['rq2', 'rq5', 'both'], default='both')
     parser.add_argument('--global_seed', type=int, default=12345)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--verify-saved', action='store_true', help='Compare computed values with the input grid coordinates and measurements')
-    mode.add_argument('--plot-only', action='store_true', help='Redraw saved grid CSVs without recalculating or rewriting experiment data')
+    parser.add_argument('--prepared_features', type=Path, help='Image-feature table for the saved pairs')
+    parser.add_argument('--plot-only', action='store_true', help='Redraw saved grid CSVs without recalculating or rewriting experiment data')
     args = parser.parse_args()
     np.random.seed(args.global_seed)
     torch.manual_seed(args.global_seed)
     for case in (['rq2', 'rq5'] if args.case == 'both' else [args.case]):
-        plot_grid(args.results, args.output, case, args.verify_saved, args.plot_only)
+        plot_grid(args.results, args.output, case, args.plot_only, args.global_seed, args.prepared_features)

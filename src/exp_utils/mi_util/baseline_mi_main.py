@@ -66,7 +66,6 @@ def execute_noise_optimmi():
 
 
 if __name__ == "__main__":
-    # for debug
     if attack_args.is_remove:
         # remove old files
         shutil.rmtree(os.path.join(TRAIN_OUTPUT_DIR, attack_args.baseline), ignore_errors=True)
@@ -75,7 +74,7 @@ if __name__ == "__main__":
     # baselines
     if attack_args.baseline == "secmi":
         # add the src_paths directory to the Python path
-        src_path = os.path.join(project_root, "exp_utils/mi_util/secmi_src") # we use SecMI customized diffuers module when executing SecMI
+        src_path = os.path.join(project_root, "exp_utils/mi_util/secmi_src")
         sys.path.insert(0, src_path)
         # execute SecMI
         execute_secmi()

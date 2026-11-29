@@ -13,6 +13,7 @@ if project_root not in sys.path:
 from exp_utils.load_util.load_data import create_dataset_dataloader
 from exp_utils.config_util.attack_config import attack_args, dataset_plot_names, TRAIN_OUTPUT_DIR, dataset_config_1, HOLD_OUT_OUTPUT_DIR, dataset_config_2, STATISTIC_ROOT_PATH
 from transformers import AutoTokenizer
+from exp_utils.dataset_process_util.distribution_metrics import compute_texture_metrics
 import json
 
 
@@ -24,34 +25,6 @@ def check_dataset_complexity(dataloader1,
                              mode='raw'):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    def cal_metrics_batch(imgs):
-        metrics = {}
-        # Laplacian Variance
-        # https://pyimagesearch.com/2015/09/07/blur-detection-with-opencv/
-        gray = imgs.mean(dim=1, keepdim=True)
-        kernel = torch.tensor([[0, 1, 0], [1, -4, 1], [0, 1, 0]], dtype=torch.float32, device=device).view(1, 1, 3, 3)
-        edges = F.conv2d(gray, kernel, padding=1)
-        metrics['laplacian'] = torch.var(edges, dim=[1, 2, 3]).cpu().numpy()
-
-        # HF Proportion
-        # FFT and shift
-        f = torch.fft.fft2(gray.squeeze(1))
-        fshift = torch.fft.fftshift(f)
-        magnitude = torch.abs(fshift)
-        # create ideal low-pass filter mask
-        rows, cols = gray.shape[-2:]
-        center_row, center_col = rows // 2, cols // 2
-        r = int(min(rows, cols) * 0.1)
-        y, x = torch.meshgrid(torch.arange(rows), torch.arange(cols), indexing='ij')
-        mask = ((x.to(device) - center_col)**2 + (y.to(device) - center_row)**2) <= r**2
-        # calculate proportion
-        total_magnitude = torch.sum(magnitude, dim=[1, 2])
-        low_component = torch.sum(magnitude * mask, dim=[1, 2])
-        metrics['fft'] = ((total_magnitude - low_component) / (total_magnitude + 1e-8)).cpu().numpy()
-
-        return metrics
-
-
     data_store = {
         "ds1": {'laplacian': [], 'fft': []},
         "ds2": {'laplacian': [], 'fft': []}
@@ -61,7 +34,7 @@ def check_dataset_complexity(dataloader1,
         with torch.no_grad():
             for batch in tqdm(dataloader):
                 imgs = batch['image'].to(device)
-                batch_res = cal_metrics_batch(imgs)
+                batch_res = compute_texture_metrics(imgs)
                 for m_key in batch_res:
                     data_store[key][m_key].append(batch_res[m_key])
 

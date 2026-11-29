@@ -1,10 +1,9 @@
 def pipeline_sd_v1p5(base_model_id, PIPE_TYPE):
     """ 
-    we use the custom diffusers (under custom_diffusers/ directory) provided by Duan et al. to excute their SecMI:
+    Load the Stable Diffusion pipeline with a DDIM scheduler for SecMI:
     Are Diffusion Models Vulnerable to Membership Inference Attacks? Duan, J., Kong, F., Wang, S., Shi, X., & Xu, K. (2023).  
     https://proceedings.mlr.press/v202/duan23b.html
     """
-    # from custom_diffusers import StableDiffusionPipeline, DDIMScheduler
     from diffusers import StableDiffusionPipeline, DDIMScheduler
     import torch
     # prepare model pipeline

@@ -16,6 +16,7 @@ import clip
 from transformers import AutoTokenizer
 from exp_utils.config_util.attack_config import attack_args, HOLD_OUT_OUTPUT_DIR, OUTPUT_ROOT_PATH, METADATA_ROOT_PATH
 from exp_utils.load_util.load_data import create_dataset_dataloader
+from exp_utils.dataset_process_util.distribution_metrics import compute_texture_metrics
 
 
 def load_exclude_indices():
@@ -50,28 +51,7 @@ else:
 
 
 def compute_metrics(imgs):
-    metrics = {}
-    # Laplacian variance
-    gray = imgs.mean(dim=1, keepdim=True)
-    kernel = torch.tensor([[0, 1, 0], [1, -4, 1], [0, 1, 0]], dtype=torch.float32, device=DEVICE).view(1, 1, 3, 3)
-    edges = F.conv2d(gray, kernel, padding=1)
-    metrics['laplacian'] = torch.var(edges, dim=[1, 2, 3]).cpu().numpy()
-
-    # HF proportion
-    f = torch.fft.fft2(gray.squeeze(1))
-    fshift = torch.fft.fftshift(f)
-    magnitude = torch.abs(fshift)
-    rows, cols = gray.shape[-2:]
-    crow, ccol = rows // 2, cols // 2
-    r = int(min(rows, cols) * 0.1)
-    y, x = torch.meshgrid(torch.arange(rows), torch.arange(cols), indexing='ij')
-    mask = ((x.to(DEVICE) - ccol)**2 + (y.to(DEVICE) - crow)**2) <= r**2
-    total_energy = torch.sum(magnitude, dim=[1, 2])
-    low_energy = torch.sum(magnitude * mask, dim=[1, 2])
-    metrics['fft'] = ((total_energy - low_energy) / (total_energy + 1e-8)).cpu().numpy()
-
-    return metrics
-
+    return compute_texture_metrics(imgs)
 
 
 def prepare_datasets(dataloaders, clip_model, exclude_indices=None):
@@ -118,6 +98,9 @@ def prepare_datasets(dataloaders, clip_model, exclude_indices=None):
                     'embedding': embeddings[i],
                 })
     df = pd.DataFrame(metadata_list)
+    df['original_index'] = df['original_index'].astype(int)
+    df.attrs['texture_fft_axes'] = 'spatial'
+    df.attrs['image_resolution'] = 224
     return df
 
 
@@ -206,68 +189,6 @@ def split_unfiltered_datasets(df, different_sources=False):
         indices_b = indices[TARGET_TOTAL_SAMPLES:]
     return df.loc[indices_a].reset_index(drop=True), df.loc[indices_b].reset_index(drop=True)
 
-
-# def save_datasets(df, folder_name, dataset_configs):
-#     base_save_dir = os.path.join(OUTPUT_ROOT, folder_name)
-#     img_save_dir = os.path.join(base_save_dir, "data", "val")
-#     meta_save_dir = os.path.join(base_save_dir, "metadata")
-
-#     os.makedirs(img_save_dir, exist_ok=True)
-#     os.makedirs(meta_save_dir, exist_ok=True)
-
-#     dst_meta_file = os.path.join(meta_save_dir, f"meta_{folder_name}.jsonl")
-
-#     source_meta_cache = {}
-#     unique_sources = df['source_dataset'].unique()
-
-#     for source_name in unique_sources:
-#         config = dataset_configs[source_name]
-#         dataset_load_path = config['load_path']
-#         base_path = dataset_load_path.replace("data/val", "")
-#         real_dataset_name = config['dataset']
-
-#         src_meta_file = os.path.join(base_path, "metadata", f"meta_{real_dataset_name}.jsonl")
-
-#         with open(src_meta_file, 'r', encoding='utf-8') as f:
-#             temp_dict = {}
-#             for line in f:
-#                 item = json.loads(line)
-#                 idx_key = str(item['index'])
-#                 temp_dict[idx_key] = item
-#             source_meta_cache[source_name] = temp_dict
-
-#     save_count = 0
-#     with open(dst_meta_file, 'w', encoding='utf-8') as dst_f:
-#         for new_index, (_, row) in tqdm(enumerate(df.iterrows()), total=len(df)):
-#             source_name = row['source_dataset']
-#             original_index = row['original_index']
-#             config = dataset_configs[source_name]
-
-#             src_img_path = os.path.join(config['load_path'], f"{original_index}.jpg")
-
-#             new_filename = f"{new_index}.jpg"
-#             dst_img_path = os.path.join(img_save_dir, new_filename)
-
-#             img_pil = Image.open(src_img_path)
-#             img_pil.save(dst_img_path)
-#             save_count += 1
-
-#             meta_dict = source_meta_cache[source_name]
-#             meta_item = meta_dict[str(original_index)]
-
-#             cap = meta_item['caption']
-#             if isinstance(cap, list):
-#                 cap = max(cap, key=len)
-#             meta_item['caption'] = cap
-
-#             meta_item['index'] = new_index
-#             meta_item['original_index'] = original_index
-#             meta_item['original_source'] = source_name
-
-#             dst_f.write(json.dumps(meta_item) + '\n')
-
-
-
 if __name__ == "__main__":
     random.seed(attack_args.global_seed)
     np.random.seed(attack_args.global_seed)
@@ -313,7 +234,7 @@ if __name__ == "__main__":
         dataloaders[name] = dl
 
     print("Loading CLIP model...")
-    clip_model, _ = clip.load("ViT-B/32", device=DEVICE)
+    clip_model, _ = clip.load(os.environ.get("CLIP_MODEL_PATH", "ViT-B/32"), device=DEVICE)
     clip_model.eval()
 
     prepared_df = prepare_datasets(dataloaders, clip_model=clip_model, exclude_indices=exclude_indices)

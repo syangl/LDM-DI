@@ -38,30 +38,33 @@ All experimental parameters are defined in `src/exp_utils/config_util/attack_con
 ```
 LDM-DI/
 ├── src/
-│   ├── run_experiments.sh                      # Full workflow or selected stage
-│   ├── main_ttest.py                           # Main DI framework
-│   ├── baseline_ttest.py                       # Baseline DI paradigm
-│   ├── calculate_threshold_fpr.py              # FPR threshold calibration
-│   ├── baseline_calculate_fpr.py               # Baseline FPR evaluation
-│   ├── extract_features.py                     # Feature extraction
+│   ├── run_experiments.sh                          # Full workflow or selected stage
+│   ├── main_ttest.py                               # Main DI framework
+│   ├── baseline_ttest.py                           # Baseline DI paradigm
+│   ├── calculate_threshold_fpr.py                  # FPR threshold calibration
+│   ├── baseline_calculate_fpr.py                   # Baseline FPR evaluation
+│   ├── extract_features.py                         # Feature extraction
 │   ├── requirements.txt
 │   └── exp_utils/
 │       ├── config_util/
 │       │   ├── attack_config.py
 │       │   └── random_provider.py
 │       ├── dataset_process_util/
-│       │   ├── prepare_experiment_data.py      # Source image manifest
-│       │   ├── clip_knn.py                     # CLIP-KNN distribution alignment
-│       │   ├── seman_bound.py                  # Semantic similarity bound
-│       │   ├── texture_bound.py                # Textural complexity bound
-│       │   ├── emp_null_sample.py              # SCNS hold-out generation
+│       │   ├── prepare_experiment_data.py          # Source image manifest
+│       │   ├── prepare_calibration_baselines.py    # Random calibration and shift conditions
+│       │   ├── distribution_metrics.py             # Semantic and textural distances
+│       │   ├── clip_knn.py                         # CLIP-KNN distribution alignment
+│       │   ├── seman_bound.py                      # Semantic similarity bound
+│       │   ├── texture_bound.py                    # Textural complexity bound
+│       │   ├── emp_null_sample.py                  # SCNS hold-out generation
 │       │   ├── generate_hold_out_datasets.py
 │       │   ├── random_select_subset.py
 │       │   ├── meta_feature_manager.py
 │       │   └── img_preprocess.py
 │       ├── mi_util/
-│       │   ├── baseline_mi_main.py             # Individual MIA runner
-│       │   ├── mia_ablation/                   # Run and export MIA ablation
+│       │   ├── baseline_mi_main.py                 # Individual MIA runner
+│       │   ├── calibration_baselines.py            # Fit and evaluate calibration baselines
+│       │   ├── mia_ablation/                       # Run and export MIA ablation
 │       │   ├── piami_src/
 │       │   ├── noise_optimmi_src/
 │       │   ├── naivelossmi_src/
@@ -74,6 +77,7 @@ LDM-DI/
 │       │   └── load_data.py
 │       ├── metric_util/
 │       │   └── evaluate.py
+│       ├── plot_util/                              # Experiment figures and result tables
 │       └── pipeline_util/
 │           ├── txt2img_pipeline_select.py
 │           └── img2img_pipeline_select.py

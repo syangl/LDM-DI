@@ -113,9 +113,6 @@ def load_t_stats_from_dir(ttest_dir, k_base=None):
     all_t_stats = []
     dataset_info_list = []
     
-    if not os.path.exists(ttest_dir):
-        return np.array([]), []
-    
     pair_dirs = [d for d in os.listdir(ttest_dir) if d.startswith("pair_") and os.path.isdir(os.path.join(ttest_dir, d))]
     pair_dirs.sort()
     
@@ -132,7 +129,7 @@ def load_t_stats_from_dir(ttest_dir, k_base=None):
     if k_base is not None:
         import random
         random.seed(0)
-        base12_pair_dirs = random.sample(base12_pair_dirs, min(k_base, len(base12_pair_dirs)))
+        base12_pair_dirs = random.sample(base12_pair_dirs, k_base)
     
     selected_pair_dirs = base12_pair_dirs + other_pair_dirs
     
@@ -140,16 +137,15 @@ def load_t_stats_from_dir(ttest_dir, k_base=None):
         pair_idx = pair_dir.split("_")[1]
         ttest_file_path = os.path.join(ttest_dir, pair_dir, f"ttest_pair_{pair_idx}_results.json")
         
-        if not os.path.exists(ttest_file_path):
-            continue
-            
         with open(ttest_file_path, "r", encoding='utf-8') as f:
             results = json.load(f)
+            if not results or not np.isfinite([result['t_statistic'] for result in results]).all():
+                raise ValueError(f'Empty or non-finite t-statistics: {ttest_file_path}')
             for result in results:
                 all_t_stats.append(result['t_statistic'])
                 dataset_info = {
-                    "dataset1": result.get('dataset1', 'unknown'),
-                    "dataset2": result.get('dataset2', 'unknown'),
+                    "dataset1": result['dataset1'],
+                    "dataset2": result['dataset2'],
                     "t_statistic": result['t_statistic']
                 }
                 dataset_info_list.append(dataset_info)
