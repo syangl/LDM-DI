@@ -37,6 +37,9 @@ Stages:
                 nonmember shift strata, using separate development images.
                 Run `prepare`, `features`, and `rq3` first. Development images exclude 
                 all evaluation images.
+  resampling    Compare test-sample permutation and two-sample bootstrap-t tests
+                with standard DI and SCNS. Run `baselines` first. Requires its pairs and cached 
+                MIA features, plus the classifier weights saved by `rq3`. Export tables only.
   plots         Generate figures and tables from completed RQ1, RQ2/RQ5, RQ3,
                 RQ6, and `similarity` inputs. Specify a separate PLOT_OUTPUT_ROOT
                 if the source root already contains RQ3 or RQ6 plots.
@@ -57,7 +60,7 @@ EOF
 stage=${1:-}
 case "$stage" in
   -h|--help) usage; exit 0 ;;
-  all|prepare|features|rq1|rq2|rq3|rq4|rq5|rq6|similarity|ablation|baselines|plots|mia) shift ;;
+  all|prepare|features|rq1|rq2|rq3|rq4|rq5|rq6|similarity|ablation|baselines|resampling|plots|mia) shift ;;
   *) usage >&2; exit 2 ;;
 esac
 
@@ -199,6 +202,16 @@ baselines() {
   python "$plot_scripts/export_calibration_baselines.py" --results "$output"
 }
 
+resampling() {
+  local model
+  for model in "${models[@]}"; do
+    python src/exp_utils/mi_util/permutation_baseline.py "${experiment_args[@]}" \
+      --model_name "$model" --feature_root "$features" --main_results "$rq3_results"
+    python src/exp_utils/mi_util/bootstrap_baseline.py "${experiment_args[@]}" \
+      --model_name "$model" --feature_root "$features"
+  done
+}
+
 plots() {
   python "$plot_scripts/plot_all.py" --results "$output" --output "${plot_output:-$output}" --global_seed "$seed"
 }
@@ -240,6 +253,7 @@ case "$stage" in
     similarity
     calibrate
     baselines
+    resampling
     ablation
     plots
     rq4_summary
@@ -271,6 +285,7 @@ case "$stage" in
   similarity) similarity ;;
   ablation) ablation ;;
   baselines) baselines ;;
+  resampling) resampling ;;
   plots) plots ;;
   mia)
     model=${mia_model:-$sd}
