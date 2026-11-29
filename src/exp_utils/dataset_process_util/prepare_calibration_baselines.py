@@ -56,7 +56,6 @@ def prepare_pairs(args):
     if len(set(keys)) != len(keys):
         raise ValueError('Calibration, evaluation or target image IDs overlap')
     lookup = {key: i for i, key in enumerate(keys)}
-    sources = sorted(prepared.source_dataset.unique())
     reserved = set(keys[calibration_size:])
     references = {}
     for name in targets:
@@ -70,7 +69,6 @@ def prepare_pairs(args):
         [keys[i] for i in targets[name]], [keys[i] for i in references[f'reference_{name}']]] for name in targets}, indent=2) + '\n')
     selected = [int(name.split('_')[1]) for name in sample_calibration_pairs(
         [f'pair_{i}' for i in range(1, args.num_pairs + 1)], args.k_base)]
-    rng = random.Random(args.global_seed)
     scns = []
     for pair in selected:
         sides = []
@@ -81,34 +79,10 @@ def prepare_pairs(args):
             raise ValueError(f'Invalid original calibration pair {pair}')
         scns.append(sides)
 
-    # Fix three source compositions before measuring distances or DI scores.
     original = [[lookup[r['source_dataset'], int(r['original_index'])] for r in rows] for rows in hold]
-    evaluation_ids = original[0] + original[1]
-    total = np.array([sum(keys[i][0] == s for i in evaluation_ids) for s in sources])
-    original_counts = np.array([sum(keys[i][0] == s for i in original[0]) for s in sources])
-    balanced = total // 2
-    balanced[np.flatnonzero(total % 2)[:args.dataset_total_num - balanced.sum()]] += 1
-    mid = (balanced + original_counts) // 2
-    remainder = (balanced + original_counts) % 2
-    for idx in np.flatnonzero(remainder)[:args.dataset_total_num - mid.sum()]:
-        mid[idx] += 1
-    conditions = []
-    for counts in [balanced, mid]:
-        sides = [[], []]
-        for source, count in zip(sources, counts):
-            chosen = [i for i in evaluation_ids if keys[i][0] == source]
-            rng.shuffle(chosen)
-            sides[0].extend(chosen[:count])
-            sides[1].extend(chosen[count:])
-        for side in sides:
-            rng.shuffle(side)
-        conditions.append(sides)
-    conditions.append(original)
-    names = ['balanced', 'intermediate', 'original']
     arrays = {'scns': np.array(scns, dtype=np.int32),
-              'evaluation': np.array(conditions, dtype=np.int32), 'pair_ids': np.array(selected), **targets, **references}
+              'evaluation': np.array([original], dtype=np.int32), 'pair_ids': np.array(selected), **targets, **references}
     (root / 'images.json').write_text(json.dumps(keys) + '\n')
-    (root / 'conditions.json').write_text(json.dumps(names) + '\n')
     np.savez_compressed(root / 'pairs.npz', **arrays)
     return root, prepared
 
@@ -194,8 +168,7 @@ def measure_pairs(args, root, prepared):
         jobs = [('scns', str(pair), sides) for pair, sides in zip(pairs['pair_ids'], pairs['scns'])]
         with np.load(root / 'development_random_pairs.npz') as development_random:
             jobs.extend(('development_random', str(pair), sides) for pair, sides in zip(pairs['pair_ids'], development_random['pairs']))
-        names = json.loads((root / 'conditions.json').read_text())
-        jobs.extend(('fpr', name, sides) for name, sides in zip(names, pairs['evaluation']))
+        jobs.append(('fpr', 'original', pairs['evaluation'][-1]))
         jobs.extend((target, 'original_knn', [pairs[target], pairs[f'reference_{target}']]) for target in
                     ['laion_aesthetics_v2_5p0', 'commoncatalog_cc_by_sa'])
         for group, pair, sides in jobs:
@@ -214,3 +187,5 @@ if __name__ == '__main__':
     root, prepared = prepare_pairs(attack_args)
     prepare_development_random(attack_args, root)
     measure_pairs(attack_args, root, prepared)
+    from exp_utils.mi_util.shift_thresholds import prepare
+    prepare(root, attack_args.global_seed)

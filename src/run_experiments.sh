@@ -33,6 +33,8 @@ Stages:
                 `rq3` first.
   baselines     Compare standard DI, random calibration on development data,
                 and SCNS with the original CLIP-KNN target pairs. Export tables only.
+                Also compare a frozen development threshold across three measured
+                nonmember shift strata, using separate development images.
                 Run `prepare`, `features`, and `rq3` first. Development images exclude 
                 all evaluation images.
   plots         Generate figures and tables from completed RQ1, RQ2/RQ5, RQ3,

@@ -37,7 +37,6 @@ def main():
     output = root / args.model_name
     output.mkdir(exist_ok=True)
     keys = json.loads((root / 'images.json').read_text())
-    names = json.loads((root / 'conditions.json').read_text())
     target = 'commoncatalog_cc_by_sa' if args.model_name == 'commoncanvas-s-c' else 'laion_aesthetics_v2_5p0'
     loader = create_loader()
     features = {i: loader.get_feature_by_original_index(source, idx) for i, (source, idx) in enumerate(keys)
@@ -47,14 +46,12 @@ def main():
         raise ValueError('Expected finite 17-column MIA features')
     with np.load(root / 'pairs.npz') as saved:
         ids = saved['pair_ids']
-        evaluation = saved['evaluation']
     with np.load(root / 'development_random_pairs.npz') as saved:
         development_random = saved['pairs']
     reference = Path(args.main_results) if args.main_results else Path(args.output_root) / 'experiments/RQ3_calibration_performance'
     scns, main_evaluation = load_main_statistics(reference / args.model_name / 'ttest', ids, target)
     tau = empirical_quantile_mean(scns, 0.001)['tau_quantile']
     jobs = {f'development_random_{pair}': sides for pair, sides in zip(ids, development_random)}
-    jobs.update({f'fpr_{name}': sides for name, sides in zip(names[:-1], evaluation[:-1])})
     pair_loader = PairLoader(features, jobs)
     protocol = {'inputs': json.loads((root / 'protocol.json').read_text()), 'model': args.model_name,
                 'feature_root': str(Path(loader.feature_output_dir).resolve()), 'main_results': str(reference.resolve()),
@@ -67,21 +64,19 @@ def main():
                         original_sushold=main_evaluation['sushold'], threshold=tau)
     # Fit the complete calibration and freeze thresholds before evaluation.
     for number, job in enumerate(jobs, 1):
-        if number == len(ids) + 1:
-            thresholds = {'standard': float(norm.ppf(1 - 0.001)), 'scns': tau}
-            calibration = []
-            for pair in ids:
-                with np.load(output / f'development_random_{pair}.npz') as saved:
-                    calibration.append(saved['t_statistic'][0])
-            thresholds['development_random'] = empirical_quantile_mean(calibration, 0.001)['tau_quantile']
-            (output / 'thresholds.json').write_text(json.dumps(thresholds, indent=2) + '\n')
         destination = output / f'{job}.npz'
         if destination.exists():
             continue
-        splits = 1 if job.startswith('development_random_') else args.split_times
         start = time.perf_counter()
-        records, _ = process_single_pair(pair_loader, job, 'D_base_1', 'D_base_2', None, None,
-                                         splits, args.dataset_total_num // 2, seed=args.global_seed)
+        records, _ = process_single_pair(pair_loader, 
+                                         job, 
+                                         'D_base_1', 
+                                         'D_base_2', 
+                                         None, 
+                                         None,
+                                         1, 
+                                         args.dataset_total_num // 2, 
+                                         seed=args.global_seed)
         pending = destination.with_suffix('.partial.npz')
         np.savez_compressed(pending, t_statistic=[r['t_statistic'] for r in records],
                             predictions=np.stack([r['predictions'] for r in records]),
@@ -90,6 +85,15 @@ def main():
                             elapsed_seconds=time.perf_counter() - start)
         pending.replace(destination)
         print(f'{args.model_name}: {number}/{len(jobs)} jobs complete', flush=True)
+    thresholds = {'standard': float(norm.ppf(1 - 0.001)), 'scns': tau}
+    calibration = []
+    for pair in ids:
+        with np.load(output / f'development_random_{pair}.npz') as saved:
+            calibration.append(saved['t_statistic'][0])
+    thresholds['development_random'] = empirical_quantile_mean(calibration, 0.001)['tau_quantile']
+    (output / 'thresholds.json').write_text(json.dumps(thresholds, indent=2) + '\n')
+    from exp_utils.mi_util.shift_thresholds import run
+    run(args, root, features)
 
 
 if __name__ == '__main__':
