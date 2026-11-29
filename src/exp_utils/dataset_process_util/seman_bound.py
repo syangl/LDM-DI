@@ -41,7 +41,7 @@ def test_distribution_similarity(features1, features2):
     """
     print("Training classifier model...")
     clf_acc, classifier, split = fit_c2st(features1, features2, attack_args.global_seed)
-    model_save_path = os.path.join(test_sim_dir, f"{DATASET1_NAME}_{DATASET2_NAME}_classifier.pt")
+    model_save_path = os.path.join(test_sim_dir, f"{PAIR_NAME}_classifier.pt")
     torch.save(classifier.state_dict(), model_save_path)
     with open(model_save_path.replace('_classifier.pt', '_protocol.json'), 'w') as f:
         json.dump({'global_seed': attack_args.global_seed, 
@@ -98,6 +98,9 @@ if __name__ == "__main__":
             DATASET2_NAME = value
             break
 
+    PAIR_NAME = (attack_args.metric_group if attack_args.metric_group not in (None, 'classifier_validation')
+                 else f"{DATASET1_NAME}_{DATASET2_NAME}")
+
     # Image order makes saved split indices reproducible.
     for dataloader in [dataloader1, dataloader2]:
         dataloader.dataset.data.sort(key=lambda row: (row['image_path'].split('/')[-4],
@@ -120,14 +123,14 @@ if __name__ == "__main__":
     # do similarity test
     test_sim_dir = os.path.join(STATISTIC_ROOT_PATH, "semantic_bound")
     os.makedirs(test_sim_dir, exist_ok=True)
-    with open(os.path.join(test_sim_dir, f"{DATASET1_NAME}_{DATASET2_NAME}_image_ids.json"), 'w') as f:
+    with open(os.path.join(test_sim_dir, f"{PAIR_NAME}_image_ids.json"), 'w') as f:
         json.dump([[{'source_dataset': row['image_path'].split('/')[-4],
                      'original_index': int(os.path.splitext(os.path.basename(row['image_path']))[0])}
                     for row in loader.dataset.data] for loader in [dataloader1, dataloader2]], f, indent=2)
     result, classifier = test_distribution_similarity(features1, features2)
 
     # save
-    metrics_save_path = os.path.join(test_sim_dir, f"{DATASET1_NAME}_{DATASET2_NAME}_metrics.json")
+    metrics_save_path = os.path.join(test_sim_dir, f"{PAIR_NAME}_metrics.json")
     with open(metrics_save_path, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=4)
     print(f"\nResults and plot saved to: {test_sim_dir}")

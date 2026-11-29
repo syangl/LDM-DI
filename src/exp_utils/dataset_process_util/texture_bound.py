@@ -103,7 +103,9 @@ def check_dataset_complexity(dataloader1,
     plt.tight_layout()
     plt.tick_params(axis='both', which='major', direction='in', labelsize=20)
 
-    save_path = os.path.join(analysis_output_dir, f"{DATASET1_NAME}_{DATASET2_NAME}_complexity_report.png")
+    pair_name = (attack_args.metric_group if attack_args.metric_group not in (None, 'classifier_validation')
+                 else f"{DATASET1_NAME}_{DATASET2_NAME}")
+    save_path = os.path.join(analysis_output_dir, f"{pair_name}_complexity_report.png")
     plt.savefig(save_path, bbox_inches='tight', dpi=300)
 
     return detailed_report
@@ -142,5 +144,7 @@ if __name__ == "__main__":
     os.makedirs(analysis_output_dir, exist_ok=True)
     detailed_report = check_dataset_complexity(dataloader1, dataloader2, DATASET1_NAME, DATASET2_NAME, analysis_output_dir)
 
-    with open(os.path.join(analysis_output_dir, f"{DATASET1_NAME}_{DATASET2_NAME}_complexity_report.txt"), "w", encoding='utf-8') as f:
+    pair_name = (attack_args.metric_group if attack_args.metric_group not in (None, 'classifier_validation')
+                 else f"{DATASET1_NAME}_{DATASET2_NAME}")
+    with open(os.path.join(analysis_output_dir, f"{pair_name}_complexity_report.txt"), "w", encoding='utf-8') as f:
         f.write(json.dumps(detailed_report, indent=4))

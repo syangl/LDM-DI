@@ -12,7 +12,7 @@ import torch
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from exp_utils.config_util.attack_config import attack_args, OUTPUT_ROOT_PATH
+from exp_utils.config_util.attack_config import attack_args, OUTPUT_ROOT_PATH, config_dataset_names
 from exp_utils.dataset_process_util.meta_feature_manager import create_loader
 from main_ttest import process_single_pair
 from calculate_threshold_fpr import empirical_quantile_mean, calculate_rejection_rate, sample_calibration_pairs
@@ -32,12 +32,13 @@ MIA_COLUMNS = {
 
 
 def load_main_statistics(directory, selected, target):
-    records = json.loads((directory / 'ttest_pair_D_base_1_D_base_2_results.json').read_text())
+    records = json.loads((directory / 'ttest_pair_base1_base2_results.json').read_text())
     calibration = {int(row['pair_idx']): row['t_statistic'] for row in records}
     null_stats = [calibration[pair] for pair in selected]
     evaluation = {}
-    for pair, filename in [('holdhold', 'ttest_pair_D_hold_out_1_D_hold_out_2_results.json'),
-                           ('sushold', f'ttest_pair_{target}_D_hold_out_{target}_results.json')]:
+    target_pair = "_".join(config_dataset_names.get(name, name) for name in [target, "D_hold_out_" + target])
+    for pair, filename in [('holdhold', 'ttest_pair_hold1_hold2_results.json'),
+                           ('sushold', f'ttest_pair_{target_pair}_results.json')]:
         records = json.loads((directory / filename).read_text())
         evaluation[pair] = np.array([row['t_statistic'] for row in records])
     return null_stats, evaluation

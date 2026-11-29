@@ -221,8 +221,8 @@ rq4_summary() {
   python "$plot_scripts/rq4_analyze_time_cost.py" \
     --offline "$features/time_stats_$sd.json" \
     --standard "$output/experiments/RQ1_standard_di_vulnerability/cdi_baseline/$sd/$target_stats" \
-    --target "$rq3_results/$sd/ttest/$target_stats" \
-    --calibration "$rq3_results/$sd/ttest/time_stats_D_base_1_D_base_2.json" \
+    --target "$rq3_results/$sd/ttest/time_stats_laion5_hold_laion5.json" \
+    --calibration "$rq3_results/$sd/ttest/time_stats_base1_base2.json" \
     --output "$analysis/RQ4_time_cost/timing_summary.json"
 }
 

@@ -3,7 +3,7 @@ current_dir = os.path.dirname(os.path.abspath(__file__))
 if current_dir not in sys.path:
     sys.path.insert(0, current_dir)
 
-from exp_utils.config_util.attack_config import attack_args, OUTPUT_ROOT_PATH
+from exp_utils.config_util.attack_config import attack_args, OUTPUT_ROOT_PATH, config_dataset_names
 from exp_utils.dataset_process_util.meta_feature_manager import create_loader
 import torch
 import numpy as np
@@ -392,13 +392,14 @@ if __name__ == "__main__":
         time_stats["mean_test_seconds"] = float(np.mean(measured_tests))
 
     # save time stats
-    time_stats_file = os.path.join(TTest_OUTPUT_DIR, f"time_stats_{dataset1_name}_{dataset2_name}.json")
+    pair_name = "_".join(config_dataset_names.get(name, name) for name in [dataset1_name, dataset2_name])
+    time_stats_file = os.path.join(TTest_OUTPUT_DIR, f"time_stats_{pair_name}.json")
     with open(time_stats_file, "w", encoding='utf-8') as f:
         json.dump(time_stats, f, indent=2, ensure_ascii=False)
     
     # save all combined results
     if all_pair_results:
-        all_results_path = os.path.join(TTest_OUTPUT_DIR, f"ttest_pair_{dataset1_name}_{dataset2_name}_results.json")
+        all_results_path = os.path.join(TTest_OUTPUT_DIR, f"ttest_pair_{pair_name}_results.json")
         with open(all_results_path, "w", encoding='utf-8') as f:
             json.dump(all_pair_results, f, indent=4)
         print(f"\nSaved all results to {all_results_path}")

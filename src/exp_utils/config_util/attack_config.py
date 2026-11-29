@@ -274,12 +274,26 @@ HOLD_OUT_STATISTIC_DIR = f"{STATISTIC_ROOT_PATH}/{dataset_config_2['dataset']}/{
 ##################################################### save arguments configuration #####################################
 # save arguments configuration
 entry_name = os.path.splitext(os.path.basename(sys.argv[0]))[0]
+config_dataset_names = {
+    "laion_aesthetics_v2_5p0": "laion5",
+    "commoncatalog_cc_by_sa": "ccsa",
+    "coco_2017_val": "coco",
+    "laion2b_multi_translated": "laion2b",
+    "nocaps": "nocaps",
+    "D_hold_out_laion_aesthetics_v2_5p0": "hold_laion5",
+    "D_hold_out_commoncatalog_cc_by_sa": "hold_ccsa",
+    "D_hold_out_1": "hold1", "D_hold_out_2": "hold2",
+    "D_base_1": "base1", "D_base_2": "base2",
+}
+config_model_names = {"stable-diffusion-v1p5": "sd15", "commoncanvas-s-c": "ccsc", "kandinsky-3": "k3"}
 # Ablation archives already contain their inputs and parameters.
 if entry_name not in ["run_mia_ablation", "run_mia_ablation_all"]:
     config_dir = os.path.join(OUTPUT_ROOT_PATH, "experiments", "shared_res", "configs", entry_name, attack_args.experiment)
     os.makedirs(config_dir, exist_ok=True)
+    config_name = "__".join([config_dataset_names.get(name, name) for name in attack_args.used_datasets]
+                            + [config_model_names[attack_args.model_name]]) + ".json"
     with open(
-            f"{config_dir}/{attack_args.used_datasets[0]}_{attack_args.used_datasets[1]}_{attack_args.model_name}_args_config.json",
+            os.path.join(config_dir, config_name),
             "w",
             encoding="utf-8") as f:
         f.write(

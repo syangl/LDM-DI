@@ -26,7 +26,7 @@ def exec_mia(dataset_name, method, pipe, dataloader, choice=''):
     if method == "structuralmi":
         print("Executing StructuralMI...")
         scores_file = os.path.join(f"{FEATURE_ROOT_PATH}/offline_single_feature/{dataset_name}/{attack_args.model_name}/",
-                                   f"structuralmi_{choice}_scores_{split}.json")
+                                   f"structuralmi_{choice}_{split}.json")
         if not os.path.exists(scores_file):
             src_path = os.path.join(current_dir, "exp_utils/mi_util/structuralmi_src")
             if src_path not in sys.path: sys.path.insert(0, src_path)
@@ -45,7 +45,7 @@ def exec_mia(dataset_name, method, pipe, dataloader, choice=''):
     elif method == "secmi":
         print("Executing SecMI...")
         scores_file = os.path.join(f"{FEATURE_ROOT_PATH}/offline_single_feature/{dataset_name}/{attack_args.model_name}/",
-                                   f"secmi_scores_{split}.json")
+                                   f"secmi_{split}.json")
         if not os.path.exists(scores_file):
             src_path = os.path.join(current_dir, "exp_utils/mi_util/secmi_src")
             if src_path not in sys.path: sys.path.insert(0, src_path)
@@ -65,7 +65,7 @@ def exec_mia(dataset_name, method, pipe, dataloader, choice=''):
     elif method == "naivelossmi":
         print("Executing NaiveLossMI...")
         scores_file = os.path.join(f"{FEATURE_ROOT_PATH}/offline_single_feature/{dataset_name}/{attack_args.model_name}/",
-                                   f"naivelossmi_scores_{split}.json")
+                                   f"naivelossmi_{split}.json")
         if not os.path.exists(scores_file):
             src_path = os.path.join(current_dir, "exp_utils/mi_util/naivelossmi_src")
             if src_path not in sys.path: sys.path.insert(0, src_path)
@@ -84,7 +84,7 @@ def exec_mia(dataset_name, method, pipe, dataloader, choice=''):
     elif method == "piami":
         print("Executing PiAMI...")
         scores_file = os.path.join(f"{FEATURE_ROOT_PATH}/offline_single_feature/{dataset_name}/{attack_args.model_name}/",
-                                   f"piami_scores_{split}.json")
+                                   f"piami_{split}.json")
         if not os.path.exists(scores_file):
             src_path = os.path.join(current_dir, "exp_utils/mi_util/piami_src")
             if src_path not in sys.path: sys.path.insert(0, src_path)
@@ -103,7 +103,7 @@ def exec_mia(dataset_name, method, pipe, dataloader, choice=''):
     elif method == "rediffusemi":
         print("Executing RediffuseMI...")
         scores_file = os.path.join(f"{FEATURE_ROOT_PATH}/offline_single_feature/{dataset_name}/{attack_args.model_name}/",
-                                   f"rediffusemi_{choice}_scores_{split}.json")
+                                   f"rediffusemi_{choice}_{split}.json")
         if not os.path.exists(scores_file):
             src_path = os.path.join(current_dir, "exp_utils/mi_util/rediffusemi_src")
             if src_path not in sys.path: sys.path.insert(0, src_path)
@@ -121,7 +121,7 @@ def exec_mia(dataset_name, method, pipe, dataloader, choice=''):
     elif method == "gradient_maskingmi":
         print("Executing GradientMaskingMI...")
         scores_file = os.path.join(f"{FEATURE_ROOT_PATH}/offline_single_feature/{dataset_name}/{attack_args.model_name}/",
-                                   f"gradient_maskingmi_scores_{split}.json")
+                                   f"gradient_maskingmi_{split}.json")
         if not os.path.exists(scores_file):
             src_path = os.path.join(current_dir, "exp_utils/mi_util/gradient_maskingmi_src")
             if src_path not in sys.path: sys.path.insert(0, src_path)
@@ -139,7 +139,7 @@ def exec_mia(dataset_name, method, pipe, dataloader, choice=''):
     elif method == "multiple_lossmi":
         print("Executing MultipleLossMI...")
         scores_file = os.path.join(f"{FEATURE_ROOT_PATH}/offline_single_feature/{dataset_name}/{attack_args.model_name}/",
-                                   f"multiple_lossmi_scores_{split}.json")
+                                   f"multiple_lossmi_{split}.json")
         if not os.path.exists(scores_file):
             src_path = os.path.join(current_dir, "exp_utils/mi_util/multiple_lossmi_src")
             if src_path not in sys.path: sys.path.insert(0, src_path)
@@ -157,7 +157,7 @@ def exec_mia(dataset_name, method, pipe, dataloader, choice=''):
     elif method == "noise_optimmi":
         print("Executing NoiseOptimMI...")
         scores_file = os.path.join(f"{FEATURE_ROOT_PATH}/offline_single_feature/{dataset_name}/{attack_args.model_name}/",
-                                   f"noise_optimmi_scores_{split}.json")
+                                   f"noise_optimmi_{split}.json")
         if not os.path.exists(scores_file):
             src_path = os.path.join(current_dir, "exp_utils/mi_util/noise_optimmi_src")
             if src_path not in sys.path: sys.path.insert(0, src_path)
