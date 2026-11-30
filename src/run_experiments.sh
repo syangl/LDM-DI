@@ -15,37 +15,43 @@ OUTPUT_ROOT defaults to exp_data in the repository.
 Explicit relative paths are resolved from the directory you run the command in.
 
 Stages:
-  all           Run data preparation, feature extraction, RQ1-RQ6, similarity
-                measurements, calibration baselines, MIA ablation, and figures and tables. 
-                Use a fresh output root for the end-to-end timing measurements.
-  prepare       Generate the source manifest, SCNS pairs, and CLIP-KNN hold-outs.
-  features      Extract MIA features for all three models. Run `prepare` first.
-  rq1           Run seven measured-distance levels and draw the vulnerability of
-                standard baseline DI under realistic distribution shifts.
-  rq2, rq5      Run the shared calibration statistics and draw the selected grid.
-                Both stages use the same 1,500 candidate-pair statistics.
-  rq3           Run calibrated DI at K=400 and draw the calibration comparison.
-  rq4           Measure standard DI runtime and summarize costs. Requires timing
-                files from a full `features` run and a fresh `rq3` run.
-  rq6           Run the eight SD1.5 dataset sizes and draw the comparison.
-  similarity    Measure semantic and textural distances. Run `prepare` first.
-  ablation      Run and export the MIA ablation. Run `prepare`, `features`, and
-                `rq3` first.
-  baselines     Compare standard DI, random calibration on development data,
-                and SCNS with the original CLIP-KNN target pairs. Export tables only.
-                Also compare a frozen development threshold across three measured
-                nonmember shift strata, using separate development images.
-                Run `prepare`, `features`, and `rq3` first. Development images exclude 
-                all evaluation images.
-  resampling    Compare test-sample permutation and two-sample bootstrap-t tests
-                with standard DI and SCNS. Run `baselines` first. Requires its pairs and cached 
-                MIA features, plus the classifier weights saved by `rq3`. Export tables only.
-  plots         Generate figures and tables from completed RQ1, RQ2/RQ5, RQ3,
-                RQ6, and `similarity` inputs. Specify a separate PLOT_OUTPUT_ROOT
-                if the source root already contains RQ3 or RQ6 plots.
-  mia           Run the standalone StructuralMI baseline. Run `prepare` first.
-                Choose `stable-diffusion-v1p5`, `commoncanvas-s-c`, or `kandinsky-3`
-                with `--model`. The default is `stable-diffusion-v1p5`.
+  all             Run data preparation, feature extraction, RQ1-RQ6, similarity
+                  measurements, calibration baselines, MIA ablation, and figures and tables. 
+                  Use a fresh output root for the end-to-end timing measurements.
+  prepare         Generate the source manifest, SCNS pairs, and CLIP-KNN hold-outs.
+  features        Extract MIA features for all three models. Run `prepare` first.
+  rq1             Run seven measured-distance levels and draw the vulnerability of
+                  standard baseline DI under realistic distribution shifts.
+  rq2, rq5        Run the shared calibration statistics and draw the selected grid.
+                  Both stages use the same 1,500 candidate-pair statistics.
+  rq3             Run calibrated DI at K=400 and draw the calibration comparison.
+  rq4             Measure standard DI runtime and summarize costs. Requires timing
+                  files from a full `features` run and a fresh `rq3` run.
+  rq6             Run the eight SD1.5 dataset sizes and draw the comparison.
+  similarity      Measure semantic and textural distances. Run `prepare` first.
+  ablation        Run and export the MIA ablation. Run `prepare`, `features`, and
+                  `rq3` first.
+  baselines       Compare standard DI, random calibration on development data,
+                  and SCNS with the original CLIP-KNN target pairs. Export tables only.
+                  Also compare a frozen development threshold across three measured
+                  nonmember shift strata, using separate development images.
+                  Run `prepare`, `features`, and `rq3` first. Development images exclude 
+                  all evaluation images.
+  resampling      Compare test-sample permutation and two-sample bootstrap-t tests
+                  with standard DI and SCNS. Run `baselines` first. Requires its pairs and cached 
+                  MIA features, plus the classifier weights saved by `rq3`. Export tables only.
+  representation  Check whether DINOv2 distribution differences track DI false
+                  positives on source-proportion repartitions of the original
+                  nonmember FPR evaluation images. Also measure the original target
+                  and SCNS pairs. Run `baselines` first. Reuse MIA features and
+                  frozen thresholds. Set DINO_MODEL_PATH to a local
+                  checkpoint, or use the default facebook/dinov2-base checkpoint.
+  plots           Generate figures and tables from completed RQ1, RQ2/RQ5, RQ3,
+                  RQ6, and `similarity` inputs. Specify a separate PLOT_OUTPUT_ROOT
+                  if the source root already contains RQ3 or RQ6 plots.
+  mia             Run the standalone StructuralMI baseline. Run `prepare` first.
+                  Choose `stable-diffusion-v1p5`, `commoncanvas-s-c`, or `kandinsky-3`
+                  with `--model`. The default is `stable-diffusion-v1p5`.
 
 For individual RQ stages, run `prepare` and `features` first, then reuse their
 OUTPUT_ROOT and the same source paths. RQ3 and RQ6 require fresh figure
@@ -60,7 +66,7 @@ EOF
 stage=${1:-}
 case "$stage" in
   -h|--help) usage; exit 0 ;;
-  all|prepare|features|rq1|rq2|rq3|rq4|rq5|rq6|similarity|ablation|baselines|resampling|plots|mia) shift ;;
+  all|prepare|features|rq1|rq2|rq3|rq4|rq5|rq6|similarity|ablation|baselines|resampling|representation|plots|mia) shift ;;
   *) usage >&2; exit 2 ;;
 esac
 
@@ -286,6 +292,10 @@ case "$stage" in
   ablation) ablation ;;
   baselines) baselines ;;
   resampling) resampling ;;
+  representation)
+    python src/exp_utils/mi_util/representation_check.py "${experiment_args[@]}" \
+      --representation_model "${DINO_MODEL_PATH:-facebook/dinov2-base}"
+    ;;
   plots) plots ;;
   mia)
     model=${mia_model:-$sd}

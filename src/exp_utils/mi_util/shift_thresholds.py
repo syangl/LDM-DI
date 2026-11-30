@@ -16,14 +16,7 @@ if __name__ == '__main__':
 from exp_utils.dataset_process_util.distribution_metrics import fit_c2st, calc_texture_shift
 
 
-def prepare(root, seed):
-    inputs = json.loads((root / 'protocol.json').read_text())
-    if inputs['global_seed'] != seed or inputs['dataset_total_num'] != 1000:
-        raise ValueError('Shift comparison requires the original seed and 1,000-image pairs')
-    output = root / 'shift_thresholds'
-    output.mkdir(exist_ok=True)
-    if (output / 'pairs.npz').exists():
-        return
+def create_candidates(root, seed):
     keys = [tuple(x) for x in json.loads((root / 'images.json').read_text())]
     lookup = {key: i for i, key in enumerate(keys)}
     development = [lookup[tuple(x)] for x in json.loads((root / 'development_images.json').read_text())]
@@ -59,6 +52,18 @@ def prepare(root, seed):
                 rows.append(dict(group=group, name=name, level=level,
                                  delta_sem=2 * abs(2 * acc - 1), delta_txt=txt))
     distances = pd.DataFrame(rows)
+    return distances, pairs
+
+
+def prepare(root, seed):
+    inputs = json.loads((root / 'protocol.json').read_text())
+    if inputs['global_seed'] != seed or inputs['dataset_total_num'] != 1000:
+        raise ValueError('Shift comparison requires the original seed and 1,000-image pairs')
+    output = root / 'shift_thresholds'
+    output.mkdir(exist_ok=True)
+    if (output / 'pairs.npz').exists():
+        return
+    distances, pairs = create_candidates(root, seed)
     reference = pd.read_csv(root / 'distances.csv').query('group == "scns"')
     centers = reference.delta_sem.quantile([.1, .5, .9]).to_numpy()
     limit_sem, limit_txt = reference.delta_sem.max(), reference.delta_txt.max()
