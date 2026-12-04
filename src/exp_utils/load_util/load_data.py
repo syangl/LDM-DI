@@ -11,6 +11,15 @@ from torchvision import transforms as tfms
 import torch
 
 
+def get_manifest_dataset(manifest):
+    if 'dataset' in manifest:
+        return manifest['dataset']
+    # The initial iNaturalist manifest identifies its source through the API URL.
+    if manifest.get('protocol', {}).get('api') == 'https://api.inaturalist.org/v1/observations':
+        return 'inaturalist_cnc2025'
+    raise ValueError('Image manifest must declare its dataset')
+
+
 class ImageDS(Dataset):
 
     def __init__(
@@ -54,6 +63,15 @@ class ImageDS(Dataset):
         return ret
 
     def _load_ds(self, DATASET_CONFIG):
+        if DATASET_CONFIG.get('image_manifest'):
+            path = DATASET_CONFIG['image_manifest']
+            with open(path, encoding='utf-8') as f:
+                rows = json.load(f)['images']
+            if DATASET_CONFIG['load_num'] > len(rows):
+                raise ValueError('Requested more images than the source manifest contains')
+            return {str(row['index']): [row['caption'], os.path.join(
+                os.path.dirname(path), row.get('local_path', f"images/{row['index']}.jpg"))]
+                    for row in rows[:DATASET_CONFIG['load_num']]}
         dataset_name = DATASET_CONFIG["dataset"]
         if dataset_name in ORIGINAL_DATASETS:
             return self._load_original_dataset(DATASET_CONFIG)

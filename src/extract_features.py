@@ -8,7 +8,9 @@ if attack_args.experiment == "rq1":
     FEATURE_ROOT_PATH = os.path.join(OUTPUT_ROOT_PATH, "experiments", "RQ1_standard_di_vulnerability", "mia_features")
 else:
     FEATURE_ROOT_PATH = os.path.join(OUTPUT_ROOT_PATH, "experiments", "shared_res", "mia_features")
-from exp_utils.load_util.load_data import create_dataset_dataloader, get_img_dataLoader
+if attack_args.image_manifest:
+    FEATURE_ROOT_PATH = os.path.join(OUTPUT_ROOT_PATH, "experiments", "nonmember", "mia_features")
+from exp_utils.load_util.load_data import create_dataset_dataloader, get_img_dataLoader, get_manifest_dataset
 from exp_utils.pipeline_util.txt2img_pipeline_select import txt2img_pipeline_select
 
 import torch
@@ -262,6 +264,36 @@ if __name__ == "__main__":
     np.random.seed(attack_args.global_seed)
     FEATURE_OUTPUT_DIR = os.path.join(FEATURE_ROOT_PATH, "offline_features")
     os.makedirs(FEATURE_OUTPUT_DIR, exist_ok=True)
+    if attack_args.image_manifest:
+        with open(attack_args.image_manifest, encoding='utf-8') as f:
+            manifest = json.load(f)
+            images = manifest['images']
+        if not 0 < attack_args.dataset_total_num <= len(images):
+            raise ValueError('Image count must be positive and within the source manifest')
+        protocol = {'images': images[:attack_args.dataset_total_num],
+                    'model': attack_args.model_name, 'base_model_id': attack_args.base_model_id,
+                    'global_seed': attack_args.global_seed, 'resolution': attack_args.generate_resolution,
+                    'dtype': attack_args.dtype}
+    elif attack_args.lora_weights:
+        if not attack_args.sample_manifest:
+            raise ValueError('Adapter feature extraction requires an image manifest or a source sample manifest')
+        with open(attack_args.sample_manifest, encoding='utf-8') as f:
+            source_manifest = json.load(f)
+        protocol = {'source_manifest': source_manifest,
+                    'model': attack_args.model_name, 'base_model_id': attack_args.base_model_id,
+                    'global_seed': attack_args.global_seed, 'resolution': attack_args.generate_resolution,
+                    'dtype': attack_args.dtype}
+    if attack_args.image_manifest or attack_args.lora_weights:
+        if attack_args.lora_weights:
+            protocol['lora_weights'] = os.path.abspath(attack_args.lora_weights)
+        protocol_path = os.path.join(FEATURE_OUTPUT_DIR, f'protocol_{attack_args.model_name}.json')
+        if os.path.exists(protocol_path):
+            with open(protocol_path, encoding='utf-8') as f:
+                if json.load(f) != protocol:
+                    raise ValueError('Feature inputs changed: use a separate output_root')
+        else:
+            with open(protocol_path, 'x', encoding='utf-8') as f:
+                json.dump(protocol, f, indent=2)
     
     # 10% sampling flag
     USE_10_PERCENT_SAMPLING = False
@@ -280,9 +312,19 @@ if __name__ == "__main__":
         "nocaps"
     ]
     
+    if attack_args.image_manifest:
+        dataset_names = [get_manifest_dataset(manifest)]
+    elif attack_args.sample_manifest:
+        with open(attack_args.sample_manifest, encoding='utf-8') as f:
+            source_indices = json.load(f)['source_indices']
+        dataset_names = [name for name in dataset_names if name in source_indices]
+        if not dataset_names:
+            raise ValueError('Source manifest contains no datasets for the selected model')
+
     # load pipeline once
     print("Loading pipeline for feature extraction...")
-    pipe = txt2img_pipeline_select(base_model_id=attack_args.base_model_id, PIPE_TYPE=PIPE_TYPE)
+    pipe = txt2img_pipeline_select(base_model_id=attack_args.base_model_id, PIPE_TYPE=PIPE_TYPE,
+                                  lora_weights=attack_args.lora_weights)
     
     # time tracking
     time_stats = {
@@ -317,6 +359,8 @@ if __name__ == "__main__":
         # create dataset config
         dataset_split = "train" if dataset_name in ["commoncatalog_cc_by_sa", "laion_aesthetics_v2_5p0"] else "val"
         original_load_num = 1000 if dataset_name in ["commoncatalog_cc_by_sa", "laion_aesthetics_v2_5p0"] else 3000
+        if attack_args.image_manifest:
+            original_load_num = attack_args.dataset_total_num
         load_num = int(original_load_num * SAMPLING_RATIO) if USE_10_PERCENT_SAMPLING else original_load_num
         
         dataset_config = {
@@ -325,6 +369,8 @@ if __name__ == "__main__":
             "load_num": load_num,
             "split": dataset_split,
         }
+        if attack_args.image_manifest:
+            dataset_config['image_manifest'] = attack_args.image_manifest
         
         # extract features for this dataset
         extract_features_for_dataset(dataset_config, pipe, feat_dict_path)

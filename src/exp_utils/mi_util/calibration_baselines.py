@@ -1,6 +1,7 @@
 """
 Fit random empirical nulls and evaluate frozen thresholds.
 """
+import contextlib
 import json
 from pathlib import Path
 import sys
@@ -28,6 +29,36 @@ class PairLoader:
     def load_dataset_pair_features(self, dataset1, dataset2, pair_index):
         a, b = self.pairs[pair_index]
         return torch.stack([self.features[int(i)] for i in a]), torch.stack([self.features[int(i)] for i in b])
+
+
+def fit(features, pair, name, directory, repeats=1):
+    """
+    Fit DI on an indexed image pair and return its repeated Welch statistics.
+
+    Save predictions, classifier parameters, and timing in <directory>/<name>.npz.
+    Reuse an existing file when its image indices match the requested pair.
+    """
+    path = directory / f'{name}.npz'
+    if path.exists():
+        with np.load(path) as saved:
+            if not np.array_equal(saved['pair'], pair):
+                raise ValueError(f'Cached dataset pair changed: {name}')
+            return saved['t_statistic'].copy()
+    loader = PairLoader(features, {name: pair})
+    with (directory / 'fit.log').open('w') as log, contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
+        records, _ = process_single_pair(loader, name, 'D_base_1', 'D_base_2', None, None,
+                                         repeats, 500, seed=attack_args.global_seed)
+    if any(np.isnan(row['t_statistic']) for row in records):
+        raise ValueError(f'Undefined Welch statistic: {name}; see {directory / "fit.log"}')
+    pending = path.with_suffix('.partial.npz')
+    np.savez_compressed(pending, pair=np.asarray(pair, dtype=np.int32),
+                        t_statistic=[row['t_statistic'] for row in records],
+                        predictions=np.stack([row['predictions'] for row in records]),
+                        weights=np.stack([row['weights'] for row in records]),
+                        bias=[row['bias'] for row in records],
+                        fit_seconds=[row['test_elapsed_seconds'] for row in records])
+    pending.replace(path)
+    return np.array([row['t_statistic'] for row in records])
 
 
 def main():

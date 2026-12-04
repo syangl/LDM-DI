@@ -23,7 +23,8 @@ class DistributionOverlapFinder:
     def __init__(self):
         self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
-        self.model, _ = clip.load(os.environ.get("CLIP_MODEL_PATH", "ViT-B/32"), device=self.device)
+        self.model, _ = clip.load(os.environ.get("CLIP_MODEL_PATH", "ViT-B/32"), device=self.device,
+                                  download_root=os.environ.get('TORCH_HOME'))
         self.model.eval()
 
         # preprocess

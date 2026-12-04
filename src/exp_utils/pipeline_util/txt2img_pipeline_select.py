@@ -122,15 +122,21 @@ def pipeline_kandinsky(base_model_id, PIPE_TYPE):
 
 
 
-def txt2img_pipeline_select(base_model_id, PIPE_TYPE):
+def txt2img_pipeline_select(base_model_id, PIPE_TYPE, lora_weights=None):
     """
     General function to select pipeline based on model name.
     """
     if "stable-diffusion-v1p5" in base_model_id:
-        return pipeline_sd_v1p5(base_model_id, PIPE_TYPE)
+        pipe = pipeline_sd_v1p5(base_model_id, PIPE_TYPE)
     elif "commoncanvas-s-c" in base_model_id:
-        return pipeline_commoncanvas(base_model_id, PIPE_TYPE)
+        pipe = pipeline_commoncanvas(base_model_id, PIPE_TYPE)
     elif "kandinsky-3" in base_model_id:
-        return pipeline_kandinsky(base_model_id, PIPE_TYPE)
+        pipe = pipeline_kandinsky(base_model_id, PIPE_TYPE)
+    elif "sdxl-base-1.0" in base_model_id:
+        pipe = pipeline_sd_xl(base_model_id, PIPE_TYPE)
     else:
         raise ValueError(f"Model {base_model_id} not supported.")
+    if lora_weights:
+        from safetensors.torch import load_file
+        pipe.unet.load_attn_procs(load_file(lora_weights))
+    return pipe

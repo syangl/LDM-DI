@@ -33,12 +33,13 @@ def execute_attack_step(pipe, x_0_latents, prompt_embeds, encode_prompt_addtions
     latents_noised = pipe.scheduler.add_noise(x_0_latents, noise, t_input_for_xt)
         
     # use a simpler approach for optimization to avoid device issues
-    perturbation = torch.zeros_like(latents_noised, requires_grad=True)
+    # Keep L-BFGS curve updates in float32 and U-Net inputs in the model dtype.
+    perturbation = torch.zeros_like(latents_noised, dtype=torch.float32, requires_grad=True)
     optimizer = torch.optim.LBFGS([perturbation], max_iter=max_iter, lr=0.1)
     
     def closure():
         optimizer.zero_grad()
-        input_latents = latents_noised + perturbation
+        input_latents = (latents_noised + perturbation).to(x_0_latents.dtype)
         t_input_for_unet = timestep.expand(input_latents.shape[0])
         noise_pred = pipe.unet(**get_unet_kwargs(
             pipe=pipe, 
@@ -60,7 +61,7 @@ def execute_attack_step(pipe, x_0_latents, prompt_embeds, encode_prompt_addtions
     
     # get final results
     with torch.no_grad():
-        final_input = latents_noised + perturbation
+        final_input = (latents_noised + perturbation).to(x_0_latents.dtype)
         t_input_for_unet = timestep.expand(final_input.shape[0])
         noise_pred = pipe.unet(**get_unet_kwargs(
             pipe=pipe, 

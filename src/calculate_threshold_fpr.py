@@ -96,7 +96,7 @@ def empirical_quantile_mean(base_t_stats, alpha, trim_percent=0.0):
         cleaned_stats = stats # use original stats if trim_percent is None
     # calculate empirical quantile threshold
     q = 100 * (1 - alpha)
-    tau_quantile = np.percentile(cleaned_stats, q)
+    tau_quantile = np.percentile(cleaned_stats, q, method='linear')
     
     return {
         "tau_quantile": float(tau_quantile),

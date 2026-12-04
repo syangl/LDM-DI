@@ -36,6 +36,7 @@ def get_embeded_prompt(pipe, prompt):
     if pipe_cls_name in [
             "StableDiffusionPipeline",
             "StableDiffusionImg2ImgPipeline",
+            "StableDiffusionXLPipeline",
             "Kandinsky3Pipeline",
     ]:
         encode_prompt_fn = pipe.encode_prompt
@@ -46,12 +47,14 @@ def get_embeded_prompt(pipe, prompt):
     with torch.no_grad():
         prompt_embeds, *rest_ret = encode_prompt_fn(
             prompt=prompt,
-            device="cuda",
+            device=pipe._execution_device,
             num_images_per_prompt=1,
             do_classifier_free_guidance=True,
             negative_prompt=None,
         )
     encode_prompt_addtions = {}
+    if pipe_cls_name == "StableDiffusionXLPipeline":
+        encode_prompt_addtions['pooled_prompt_embeds'] = rest_ret[1]
     if pipe_cls_name in ["Kandinsky3Pipeline",]:
         encode_prompt_addtions.update({'encoder_attention_mask': rest_ret[1]})
 
@@ -94,6 +97,7 @@ def latent_decode(latents, pipe, generator):
     if pipe_cls_name in [
             "StableDiffusionPipeline",
             "StableDiffusionImg2ImgPipeline",
+            "StableDiffusionXLPipeline",
     ]:
         # make sure the VAE is in float32 mode, as it overflows in float16
         needs_upcasting = (pipe_cls_name == "StableDiffusionXLPipeline" and pipe.vae.dtype == torch.float16 and pipe.vae.config.force_upcast)
