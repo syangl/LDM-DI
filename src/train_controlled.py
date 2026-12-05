@@ -28,11 +28,20 @@ def train(args):
     keys = plan['training'][args.side]
     if not 0 < args.batch_size <= len(keys):
         raise ValueError('batch-size must be positive and no larger than the training set')
-    protocol = {'base_model': str(args.base_model.resolve()), 'side': args.side, 'training_ids': keys,
-                'dataset': plan['dataset'], 'seed': 12345, 'steps': args.steps,
-                'batch_size': args.batch_size, 'rank': args.rank, 'resolution': args.resolution,
-                'learning_rate': 1e-4, 'weight_decay': .01, 'trainable': 'UNet attention LoRA only',
-                'preprocessing': 'RGB square resize, [-1,1], no augmentation', 'device': args.device}
+    protocol = {'base_model': str(args.base_model.resolve()), 
+                'side': args.side, 
+                'training_ids': keys,
+                'dataset': plan['dataset'], 
+                'seed': 12345, 
+                'steps': args.steps,
+                'batch_size': args.batch_size, 
+                'rank': args.rank, 
+                'resolution': args.resolution,
+                'learning_rate': 1e-4, 
+                'weight_decay': .01, 
+                'trainable': 'UNet attention LoRA only',
+                'preprocessing': 'RGB square resize, [-1,1], no augmentation', 
+                'device': args.device}
     folder = args.output_root / 'experiments/controlled/training'
     directory = folder / args.side
     directory.mkdir(parents=True, exist_ok=True)
@@ -48,8 +57,7 @@ def train(args):
 
     # Load the same pretrained components and initialize attention adapters with the same seed.
     dtype = torch.float32 if args.device == 'cpu' else torch.float16
-    pipe = DiffusionPipeline.from_pretrained(args.base_model, torch_dtype=dtype,
-                                            variant='fp16', local_files_only=True)
+    pipe = DiffusionPipeline.from_pretrained(args.base_model, torch_dtype=dtype, variant='fp16', local_files_only=True)
     pipe.to(args.device)
     pipe.vae.to(dtype=torch.float32)
     pipe.vae.requires_grad_(False)
@@ -60,8 +68,7 @@ def train(args):
     set_seed(12345)
     for name, module in list(pipe.unet.named_modules()):
         if name.endswith(('.to_q', '.to_k', '.to_v', '.to_out.0')):
-            module.set_lora_layer(LoRALinearLayer(module.in_features, module.out_features,
-                                                 rank=args.rank, device=args.device, dtype=torch.float32))
+            module.set_lora_layer(LoRALinearLayer(module.in_features, module.out_features, rank=args.rank, device=args.device, dtype=torch.float32))
     initial = {key: value.detach().cpu().contiguous() for key, value in unet_lora_state_dict(pipe.unet).items()}
     initial_path = folder / 'initial_adapter.safetensors'
     if initial_path.exists():
