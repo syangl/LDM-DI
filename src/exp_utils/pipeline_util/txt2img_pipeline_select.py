@@ -137,6 +137,10 @@ def txt2img_pipeline_select(base_model_id, PIPE_TYPE, lora_weights=None):
     else:
         raise ValueError(f"Model {base_model_id} not supported.")
     if lora_weights:
-        from safetensors.torch import load_file
-        pipe.unet.load_attn_procs(load_file(lora_weights))
+        if pipe.__class__.__name__ == 'Kandinsky3Pipeline':
+            from exp_utils.pipeline_util.kandinsky_lora import load_lora
+            load_lora(pipe.unet, lora_weights)
+        else:
+            from safetensors.torch import load_file
+            pipe.unet.load_attn_procs(load_file(lora_weights))
     return pipe

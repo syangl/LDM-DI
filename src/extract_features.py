@@ -1,4 +1,5 @@
 import os, sys
+from pathlib import Path
 current_dir = os.path.dirname(os.path.abspath(__file__))
 if current_dir not in sys.path:
     sys.path.insert(0, current_dir)
@@ -11,6 +12,7 @@ else:
 if attack_args.image_manifest:
     FEATURE_ROOT_PATH = os.path.join(OUTPUT_ROOT_PATH, "experiments", "nonmember", "mia_features")
 from exp_utils.load_util.load_data import create_dataset_dataloader, get_img_dataLoader, get_manifest_dataset
+from exp_utils.config_util.random_provider import save_random_state, load_random_state
 from exp_utils.pipeline_util.txt2img_pipeline_select import txt2img_pipeline_select
 
 import torch
@@ -227,7 +229,20 @@ def extract_features_for_dataset(dataset_config, pipe, feat_dict_path):
     ]
     
     for method, choice in methods:
+        folder = Path(FEATURE_ROOT_PATH) / 'offline_single_feature' / dataset_name / attack_args.model_name
+        suffix = f'_{choice}' if choice else ''
+        score_path = folder / f'{method}{suffix}_full.json'
+        state_path = folder / f'{method}{suffix}_rng.pt'
+        cached = score_path.exists()
+        if cached != state_path.exists():
+            raise ValueError(f'Score/random-state checkpoint incomplete: {score_path}; use a separate output root')
         scores = exec_mia(dataset_name, method, pipe, dataloader, choice)
+        if len(scores) != len(ds) or not np.isfinite(np.asarray(scores)).all():
+            raise ValueError(f'Invalid MIA score count or nonfinite values: {method}')
+        if cached:
+            load_random_state(state_path)
+        else:
+            save_random_state(state_path)
         if method == "noise_optimmi":
             # noise_optimmi returns two features per sample: [loss, l2]
             scores_np = np.array(scores)
@@ -260,6 +275,10 @@ def extract_features_for_dataset(dataset_config, pipe, feat_dict_path):
     return features_full, features_dict
 
 if __name__ == "__main__":
+    if attack_args.image_manifest or attack_args.lora_weights:
+        os.environ['CUBLAS_WORKSPACE_CONFIG'] = ':4096:8'
+        torch.backends.cudnn.benchmark = False
+        torch.use_deterministic_algorithms(True)
     torch.manual_seed(attack_args.global_seed)
     np.random.seed(attack_args.global_seed)
     FEATURE_OUTPUT_DIR = os.path.join(FEATURE_ROOT_PATH, "offline_features")
@@ -284,6 +303,8 @@ if __name__ == "__main__":
                     'global_seed': attack_args.global_seed, 'resolution': attack_args.generate_resolution,
                     'dtype': attack_args.dtype}
     if attack_args.image_manifest or attack_args.lora_weights:
+        protocol['deterministic_algorithms'] = True
+        protocol['cublas_workspace_config'] = ':4096:8'
         if attack_args.lora_weights:
             protocol['lora_weights'] = os.path.abspath(attack_args.lora_weights)
         protocol_path = os.path.join(FEATURE_OUTPUT_DIR, f'protocol_{attack_args.model_name}.json')
@@ -423,6 +444,8 @@ if __name__ == "__main__":
     time_stats["estimated_total_time_formatted"] = f"{int(est_total_hours)}h {int(est_total_minutes)}m {est_total_seconds:.2f}s"
     
     # save time stats to JSON
+    time_stats['cuda_peak_allocated_bytes'] = torch.cuda.max_memory_allocated()
+    time_stats['cuda_peak_reserved_bytes'] = torch.cuda.max_memory_reserved()
     time_stats_file = os.path.join(FEATURE_OUTPUT_DIR, f"time_stats_{attack_args.model_name}.json")
     with open(time_stats_file, "w", encoding='utf-8') as f:
         json.dump(time_stats, f, indent=2, ensure_ascii=False)

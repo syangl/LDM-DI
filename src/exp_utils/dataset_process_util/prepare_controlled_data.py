@@ -2,7 +2,7 @@
 Create disjoint DOCCI subsets for paired diffusion-model fine-tuning.
 
 Read an image manifest and split its records with seed 12345 into 2000 shared training images, 
-1000 designated targets, 1000 replacements, and 2000 nonmember evaluation images. 
+1000 designated targets, 1000 training-validation images, and 2000 nonmember evaluation images.
 Build a same-source reference set and a reference set mixing DOCCI with the external source pool. 
 Save image records and both training lists in plan.json.
 """
@@ -23,13 +23,13 @@ def prepare(manifest_path, reference_manifest, output_root):
     rng.shuffle(rows)
     roles = {}
     start = 0
-    for name, count in [('common', 2000), ('designated', 1000), ('replacement', 1000), ('nonmember', 2000)]:
+    for name, count in [('common', 2000), ('designated', 1000), ('validation', 1000), ('nonmember', 2000)]:
         roles[name] = rows[start:start + count]
         start += count
     ids = {name: [row['index'] for row in records] for name, records in roles.items()}
     assert len({index for values in ids.values() for index in values}) == 6000
     training = {'included': ids['common'] + ids['designated'],
-                'excluded': ids['common'] + ids['replacement']}
+                'excluded': ids['common']}
     references = {'same_source': [{'dataset': source['dataset'], 'index': index}
                                   for index in rng.sample(ids['nonmember'], 1000)],
                   'mixed_source': [{'dataset': source['dataset'], 'index': index}

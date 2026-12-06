@@ -117,6 +117,12 @@ def create_parser():
                                help="Fill the replacement with NoCaps up to this fraction, then use LAION-2B")
     dataset_group.add_argument("--rq2_root", help="Shared RQ2/RQ5 input directory containing datasets and intermediate")
     dataset_group.add_argument("--prepared_features", help="Image-feature table for saved distribution pairs")
+    parser.add_argument("--controlled_phase", choices=["calibration", "evaluation"],
+                        help="Controlled model calibration or target evaluation")
+    parser.add_argument("--controlled_side", choices=["included", "excluded"],
+                        help="Controlled model training side")
+    parser.add_argument("--nonmember_phase", choices=["development", "freeze", "evaluation"],
+                        help="Explicit nonmember evaluation phase")
     parser.add_argument("--calibration_cache", help="Saved calibration image IDs and original SCNS pairs")
     parser.add_argument("--output_root", default=os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../exp_data")), help="Project output root containing experiments and plot_analyze")
     parser.add_argument("--metadata_root", help="Directory containing saved D_base and hold-out metadata")

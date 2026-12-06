@@ -41,18 +41,21 @@ Stages:
                   linear empirical quantile at the configured significance level.
                   Save fits, statistics, and threshold.json under
                   experiments/nonmember/evaluation/calibration_expanded/.
+  controlled_evaluation
+                  Set CONTROLLED_SIDE and CONTROLLED_PHASE (calibration or evaluation).
+  kandinsky_train Train paired Kandinsky-3 attention LoRA adapters.
+                  Set CONTROLLED_SIDE to included or excluded.
+                  Set CONTROLLED_STOP_AFTER=100 for the first checkpoint check,
+                  then unset it to continue the same 2000-step training run.
+  nonmember_evaluation
+                  Set NONMEMBER_PHASE to development, freeze or evaluation.
+                  Set CALIBRATION_CACHE_ROOT to saved CLIP and target-pair metadata.
   controlled_prepare
                   Split NONMEMBER_MANIFEST into shared fine-tuning images,
                   designated targets, replacements, and nonmember evaluation images.
                   REFERENCE_MANIFEST supplies external source-image indices for
                   the mixed-source reference condition.
                   Save both training lists in experiments/controlled/plan.json.
-  controlled_train
-                  Fine-tune UNet attention LoRA layers from the same SDXL base.
-                  CONTROLLED_SIDE selects included or excluded target images.
-                  Read experiments/controlled/plan.json and save adapters and
-                  checkpoints under experiments/controlled/training/<side>/.
-                  Set LORA_WEIGHTS to an adapter file when running nonmember_features.
   rq1             Run seven measured-distance levels and draw the vulnerability of
                   standard baseline DI under realistic distribution shifts.
   rq2, rq5        Run the shared calibration statistics and draw the selected grid.
@@ -99,7 +102,7 @@ EOF
 stage=${1:-}
 case "$stage" in
   -h|--help) usage; exit 0 ;;
-  all|prepare|features|nonmember_features|nonmember_clip|nonmember_plan|nonmember_calibration|controlled_prepare|controlled_train|rq1|rq2|rq3|rq4|rq5|rq6|similarity|ablation|baselines|resampling|representation|plots|mia) shift ;;
+  all|prepare|features|nonmember_features|nonmember_clip|nonmember_plan|nonmember_calibration|controlled_prepare|kandinsky_train|nonmember_evaluation|controlled_evaluation|rq1|rq2|rq3|rq4|rq5|rq6|similarity|ablation|baselines|resampling|representation|plots|mia) shift ;;
   *) usage >&2; exit 2 ;;
 esac
 
@@ -137,12 +140,21 @@ if [[ "$stage" == nonmember_clip || "$stage" == nonmember_plan || "$stage" == co
   : "${NONMEMBER_MANIFEST:?Set NONMEMBER_MANIFEST to the source manifest.json}"
   NONMEMBER_MANIFEST=$(absolute_path "$NONMEMBER_MANIFEST")
 fi
-if [[ "$stage" == controlled_train ]]; then
-  : "${CONTROLLED_SIDE:?Set CONTROLLED_SIDE to included or excluded}"
-fi
 if [[ "$stage" == controlled_prepare ]]; then
   : "${REFERENCE_MANIFEST:?Set REFERENCE_MANIFEST to the external source sample_manifest.json}"
   REFERENCE_MANIFEST=$(absolute_path "$REFERENCE_MANIFEST")
+fi
+if [[ "$stage" == controlled_evaluation ]]; then
+  : "${CONTROLLED_SIDE:?Set CONTROLLED_SIDE to included or excluded}"
+  : "${CONTROLLED_PHASE:?Set CONTROLLED_PHASE to calibration or evaluation}"
+fi
+if [[ "$stage" == kandinsky_train ]]; then
+  : "${CONTROLLED_SIDE:?Set CONTROLLED_SIDE to included or excluded}"
+fi
+if [[ "$stage" == nonmember_evaluation ]]; then
+  : "${NONMEMBER_PHASE:?Set NONMEMBER_PHASE to development, freeze or evaluation}"
+  : "${CALIBRATION_CACHE_ROOT:?Set CALIBRATION_CACHE_ROOT to saved CLIP and target-pair metadata}"
+  CALIBRATION_CACHE_ROOT=$(absolute_path "$CALIBRATION_CACHE_ROOT")
 fi
 if [[ "$stage" == nonmember_plan ]]; then
   : "${CALIBRATION_CACHE_ROOT:?Set CALIBRATION_CACHE_ROOT to the saved calibration cache}"
@@ -310,18 +322,32 @@ if [[ "$stage" == nonmember_plan ]]; then
   exit 0
 fi
 if [[ "$stage" == nonmember_calibration ]]; then
-  python src/exp_utils/mi_util/nonmember_calibration.py "${experiment_args[@]}"
+  python src/exp_utils/mi_util/nonmember_calibration.py "${experiment_args[@]}" \
+    --model_name "${NONMEMBER_MODEL:-$sd}"
+  exit 0
+fi
+if [[ "$stage" == controlled_evaluation ]]; then
+  python src/exp_utils/mi_util/controlled_evaluation.py "${experiment_args[@]}" \
+    --model_name kandinsky-3 --controlled_phase "$CONTROLLED_PHASE" --controlled_side "$CONTROLLED_SIDE"
+  exit 0
+fi
+if [[ "$stage" == kandinsky_train ]]; then
+  stop_args=()
+  if [[ -n "${CONTROLLED_STOP_AFTER:-}" ]]; then stop_args=(--stop-after "$CONTROLLED_STOP_AFTER"); fi
+  python src/train_kandinsky.py --plan "$output/experiments/controlled/plan.json" \
+    --base-model "$model_root/kandinsky-3/fp16" --dataset-root "$dataset_root" \
+    --output-root "$output" --side "$CONTROLLED_SIDE" "${stop_args[@]}"
+  exit 0
+fi
+if [[ "$stage" == nonmember_evaluation ]]; then
+  python src/exp_utils/mi_util/nonmember_evaluation.py "${experiment_args[@]}" \
+    --model_name "${NONMEMBER_MODEL:-$sd}" \
+    --nonmember_phase "$NONMEMBER_PHASE" --calibration_cache "$CALIBRATION_CACHE_ROOT"
   exit 0
 fi
 if [[ "$stage" == controlled_prepare ]]; then
   python "$data_scripts/prepare_controlled_data.py" --image_manifest "$NONMEMBER_MANIFEST" \
     --reference_manifest "$REFERENCE_MANIFEST" --output_root "$output"
-  exit 0
-fi
-if [[ "$stage" == controlled_train ]]; then
-  python src/train_controlled.py --plan "$output/experiments/controlled/plan.json" \
-    --base-model "$model_root/sdxl-base-1.0/fp16" --dataset-root "$dataset_root" \
-    --output-root "$output" --side "$CONTROLLED_SIDE"
   exit 0
 fi
 case "$stage" in

@@ -43,6 +43,8 @@ def fit(features, pair, name, directory, repeats=1):
         with np.load(path) as saved:
             if not np.array_equal(saved['pair'], pair):
                 raise ValueError(f'Cached dataset pair changed: {name}')
+            if len(saved['t_statistic']) != repeats:
+                raise ValueError(f'Cached repeat count changed: {name}')
             return saved['t_statistic'].copy()
     loader = PairLoader(features, {name: pair})
     with (directory / 'fit.log').open('w') as log, contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
