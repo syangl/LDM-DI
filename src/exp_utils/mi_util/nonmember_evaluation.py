@@ -65,8 +65,8 @@ def main():
     all_keys = reference_keys + suspect_keys + list(target)
     features = torch.stack([reference[key] for key in reference_keys] +
                            [suspect[key] for key in suspect_keys] + list(target.values()))
-    if features.shape != (12000, 17) or not torch.isfinite(features).all():
-        raise ValueError('Expected consistent finite features for 9000 reference, 2000 suspect and 1000 target images')
+    if len(all_keys) != len(set(all_keys)) or features.shape != (len(all_keys), 17) or not torch.isfinite(features).all():
+        raise ValueError('Expected distinct finite 17-column reference, suspect and target image features')
     snapshot = directory / 'input_features.pt'
     if snapshot.exists():
         previous = torch.load(snapshot, map_location='cpu', weights_only=True)
@@ -120,14 +120,9 @@ def main():
         pair = [selected + len(reference_keys), hold]
         null.extend(fit(features, pair, f'null_{number:04}', directory))
         print(f'Development null trials: {number + 1}/{len(development)}', flush=True)
-    target_pair = json.loads((cache / 'target_pairs.json').read_text())['laion_aesthetics_v2_5p0']
-    pair = [[lookup[f'{source}_{index}'] for source, index in side] for side in target_pair]
+    pair = [[lookup[key] for key in side] for side in inputs['target_pair']]
     fixed_directory = root / 'evaluation/development'
     detection = fit(features, pair, 'target', fixed_directory, repeats=100)
-    with np.load(cache / 'pairs.npz') as saved:
-        pair = [[lookup[f'{old_keys[index][0]}_{old_keys[index][1]}'] for index in side]
-                for side in saved['evaluation'][-1]]
-    original_null = fit(features, pair, 'original_fpr_pair', fixed_directory, repeats=100)
     rows = []
     for method, threshold in thresholds.items():
         errors = int(np.sum(np.asarray(null) > threshold))
@@ -137,8 +132,6 @@ def main():
         rows.append({'method': method, 'threshold': threshold, 'false_positives': errors,
                      'phase': phase, 'trials': count, 'fpr': errors / count,
                      'ci_low': low, 'ci_high': high,
-                     'original_pair_false_positives': int(np.sum(original_null > threshold)),
-                     'original_pair_splits': len(original_null),
                      'target_detections': int(np.sum(detection > threshold)), 'target_splits': len(detection)})
     pd.DataFrame(rows).to_csv(directory / 'summary.csv', index=False)
     if phase == 'development':

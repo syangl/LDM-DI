@@ -1,5 +1,5 @@
 """
-Train paired Kandinsky-3 attention LoRA adapters from fixed DOCCI roles.
+Train paired Kandinsky-3 attention LoRA adapters from fixed source roles.
 """
 import argparse
 import json
@@ -21,10 +21,10 @@ def batch_positions(size, step):
     return torch.randperm(size, generator=torch.Generator().manual_seed(12345 + epoch))[batch * 4:(batch + 1) * 4]
 
 
-def load_images(rows, dataset_root, dataset):
+def load_images(rows, dataset_root):
     images = []
     for row in rows:
-        with Image.open(dataset_root / dataset / row['local_path']) as image:
+        with Image.open(dataset_root / row['dataset'] / row['local_path']) as image:
             images.append(to_tensor(image.convert('RGB').resize((512, 512))) * 2 - 1)
     return torch.stack(images)
 
@@ -38,7 +38,7 @@ def probe_loss(pipe, plan, dataset_root):
         rows = plan['roles'][group][:8]
         for start in range(0, len(rows), 4):
             batch = rows[start:start + 4]
-            images = load_images(batch, dataset_root, plan['dataset']).to('cuda', dtype=torch.float16)
+            images = load_images(batch, dataset_root).to('cuda', dtype=torch.float16)
             latent = pipe.movq.encode(images).latents
             encoded = pipe.encode_prompt([row['caption'] for row in batch], device='cuda',
                                          do_classifier_free_guidance=False)
@@ -63,7 +63,7 @@ def train(args):
     if json.loads((args.base_model / "model_index.json").read_text())["_class_name"] != "Kandinsky3Pipeline":
         raise ValueError("Controlled training requires Kandinsky-3 pretrained weights")
     plan = json.loads(args.plan.read_text())
-    records = {row['index']: row for rows in plan['roles'].values() for row in rows}
+    records = {row['key']: row for rows in plan['roles'].values() for row in rows}
     keys = plan['training'][args.side]
     protocol = {'model': 'kandinsky-3', 
                 'base_model': str(args.base_model.resolve()),
@@ -81,7 +81,7 @@ def train(args):
                 'augmentation': 'none',
                 'sampling': 'shuffle_without_replacement_each_epoch',
                 'design': 'common_plus_A_vs_common',
-                'probe_ids': {name: [row['index'] for row in plan['roles'][name][:8]]
+                'probe_ids': {name: [row['key'] for row in plan['roles'][name][:8]]
                               for name in ['common', 'validation']},
                 'probe_timesteps': [100, 500, 900], 
                 'probe_seed': 12345}
@@ -142,7 +142,7 @@ def train(args):
     for step in range(completed, end_step):
         positions = batch_positions(len(keys), step)
         rows = [records[keys[i]] for i in positions.tolist()]
-        images = load_images(rows, args.dataset_root, plan['dataset']).to('cuda', dtype=torch.float16)
+        images = load_images(rows, args.dataset_root).to('cuda', dtype=torch.float16)
         generator = torch.Generator(device='cuda').manual_seed(12345 + step)
         with torch.no_grad():
             latent = pipe.movq.encode(images).latents

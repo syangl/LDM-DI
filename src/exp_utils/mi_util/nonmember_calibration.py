@@ -30,8 +30,8 @@ def main():
     reference = torch.load(base / 'reference/reference_features_dict.pt', map_location='cpu', weights_only=True)
     keys = inputs['reference_keys']
     features = torch.stack([reference[key] for key in keys])
-    if features.shape != (9000, 17) or not torch.isfinite(features).all():
-        raise ValueError('Expected consistent finite 9000-image reference features')
+    if features.shape != (len(keys), 17) or not torch.isfinite(features).all():
+        raise ValueError('Expected consistent finite reference features for the declared image keys')
     with np.load(base / 'evaluation/trials.npz') as saved:
         pairs = saved['expanded']
     if pairs.shape != (inputs['protocol']['calibration_expanded'], 2, 1000):

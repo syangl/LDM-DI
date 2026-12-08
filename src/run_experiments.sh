@@ -51,11 +51,14 @@ Stages:
                   Set NONMEMBER_PHASE to development, freeze or evaluation.
                   Set CALIBRATION_CACHE_ROOT to saved CLIP and target-pair metadata.
   controlled_prepare
-                  Split NONMEMBER_MANIFEST into shared fine-tuning images,
-                  designated targets, replacements, and nonmember evaluation images.
-                  REFERENCE_MANIFEST supplies external source-image indices for
-                  the mixed-source reference condition.
-                  Save both training lists in experiments/controlled/plan.json.
+                  Set REFERENCE_MANIFEST to the saved 9000-image source IDs
+                  and CALIBRATION_CACHE_ROOT to cached CLIP/texture features.
+                  Prepare mixed-Q common2000, A1000, validation1000,
+                  reference2000 and calibration3000, with disjoint image IDs.
+  source_null_prepare
+                  Prepare NoCaps nonmember suspects and a separate
+                  COCO/LAION-2B reference and SCNS pool using existing scores.
+                  Set REFERENCE_MANIFEST and CALIBRATION_CACHE_ROOT.
   rq1             Run seven measured-distance levels and draw the vulnerability of
                   standard baseline DI under realistic distribution shifts.
   rq2, rq5        Run the shared calibration statistics and draw the selected grid.
@@ -102,7 +105,7 @@ EOF
 stage=${1:-}
 case "$stage" in
   -h|--help) usage; exit 0 ;;
-  all|prepare|features|nonmember_features|nonmember_clip|nonmember_plan|nonmember_calibration|controlled_prepare|kandinsky_train|nonmember_evaluation|controlled_evaluation|rq1|rq2|rq3|rq4|rq5|rq6|similarity|ablation|baselines|resampling|representation|plots|mia) shift ;;
+  all|prepare|features|nonmember_features|nonmember_clip|nonmember_plan|nonmember_calibration|source_null_prepare|controlled_prepare|kandinsky_train|nonmember_evaluation|controlled_evaluation|rq1|rq2|rq3|rq4|rq5|rq6|similarity|ablation|baselines|resampling|representation|plots|mia) shift ;;
   *) usage >&2; exit 2 ;;
 esac
 
@@ -136,12 +139,13 @@ if [[ "$stage" == nonmember_features ]]; then
   NONMEMBER_MANIFEST=$(absolute_path "$NONMEMBER_MANIFEST")
   if [[ -n "${LORA_WEIGHTS:-}" ]]; then LORA_WEIGHTS=$(absolute_path "$LORA_WEIGHTS"); fi
 fi
-if [[ "$stage" == nonmember_clip || "$stage" == nonmember_plan || "$stage" == controlled_prepare ]]; then
+if [[ "$stage" == nonmember_clip || "$stage" == nonmember_plan ]]; then
   : "${NONMEMBER_MANIFEST:?Set NONMEMBER_MANIFEST to the source manifest.json}"
   NONMEMBER_MANIFEST=$(absolute_path "$NONMEMBER_MANIFEST")
 fi
-if [[ "$stage" == controlled_prepare ]]; then
-  : "${REFERENCE_MANIFEST:?Set REFERENCE_MANIFEST to the external source sample_manifest.json}"
+if [[ "$stage" == controlled_prepare || "$stage" == source_null_prepare ]]; then
+  : "${REFERENCE_MANIFEST:?Set REFERENCE_MANIFEST to the 9000-image source sample_manifest.json}"
+  : "${CALIBRATION_CACHE_ROOT:?Set CALIBRATION_CACHE_ROOT to cached image embeddings and textures}"
   REFERENCE_MANIFEST=$(absolute_path "$REFERENCE_MANIFEST")
 fi
 if [[ "$stage" == controlled_evaluation ]]; then
@@ -346,8 +350,13 @@ if [[ "$stage" == nonmember_evaluation ]]; then
   exit 0
 fi
 if [[ "$stage" == controlled_prepare ]]; then
-  python "$data_scripts/prepare_controlled_data.py" --image_manifest "$NONMEMBER_MANIFEST" \
-    --reference_manifest "$REFERENCE_MANIFEST" --output_root "$output"
+  python "$data_scripts/prepare_controlled_data.py" "${experiment_args[@]}" \
+    --reference_manifest "$REFERENCE_MANIFEST" --calibration_cache "$CALIBRATION_CACHE_ROOT"
+  exit 0
+fi
+if [[ "$stage" == source_null_prepare ]]; then
+  python "$data_scripts/prepare_source_null.py" "${experiment_args[@]}" \
+    --reference_manifest "$REFERENCE_MANIFEST" --calibration_cache "$CALIBRATION_CACHE_ROOT"
   exit 0
 fi
 case "$stage" in

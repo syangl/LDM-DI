@@ -1,5 +1,5 @@
 """
-Assemble original model feature views into the fixed Q, target and DOCCI evaluation inputs.
+Assemble original model feature views into fixed reference, target and nonmember inputs.
 """
 import argparse
 import json
@@ -15,8 +15,8 @@ def main(args):
     inputs['protocol']['model'] = args.model
     if args.model == 'sdxl-base-1.0':
         inputs['protocol']['calibration_expanded'] = 0
-    inputs['suspect_dataset'] = 'docci'
-    suspect = [f'docci_{index}' for index in inputs['suspect_ids']]
+    dataset = inputs['suspect_dataset']
+    suspect = [f'{dataset}_{index}' for index in inputs['suspect_ids']]
     all_keys = reference + target + suspect
     features = {}
     for dataset in sorted({key.rsplit('_', 1)[0] for key in all_keys}):
@@ -39,7 +39,7 @@ def main(args):
         torch.save({'keys': keys}, folder / 'inputs.pt')
     folder = root / 'mia_features/offline_features'
     folder.mkdir(parents=True, exist_ok=True)
-    torch.save({key: features[key] for key in suspect}, folder / f'docci_{args.model}_features_dict.pt')
+    torch.save({key: features[key] for key in suspect}, folder / f'{dataset}_{args.model}_features_dict.pt')
     folder = root / 'evaluation'
     folder.mkdir(exist_ok=True)
     (folder / 'trial_inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
