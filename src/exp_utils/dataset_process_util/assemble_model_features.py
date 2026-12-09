@@ -15,6 +15,7 @@ def main(args):
     inputs['protocol']['model'] = args.model
     if args.model == 'sdxl-base-1.0':
         inputs['protocol']['calibration_expanded'] = 0
+        inputs['protocol']['evaluation_trials'] = 0
     dataset = inputs['suspect_dataset']
     suspect = [f'{dataset}_{index}' for index in inputs['suspect_ids']]
     all_keys = reference + target + suspect

@@ -11,6 +11,7 @@ import numpy as np
 
 def prepare(plan_path, output_root, dataset_root):
     plan = json.loads(plan_path.read_text())
+    size = plan.get('pair_size', 1000)
     records = {row['key']: row for rows in plan['roles'].values() for row in rows}
     calibration = plan['roles']['calibration']
     required = {row['key'] for row in plan['roles']['designated'] + calibration}
@@ -25,16 +26,16 @@ def prepare(plan_path, output_root, dataset_root):
         pairs[name] = np.asarray([designated, [lookup[row['key']] for row in rows]], dtype=np.int32)
     for name, values in pairs.items():
         sides = values if name == 'calibration' else values[None]
-        if values.shape != ((400, 2, 1000) if name == 'calibration' else (2, 1000)):
+        if values.shape != ((400, 2, size) if name == 'calibration' else (2, size)):
             raise ValueError(f'Unexpected controlled pair shape: {name}')
-        if any(len(set(a)) != 1000 or len(set(b)) != 1000 or set(a) & set(b) for a, b in sides):
+        if any(len(set(a)) != size or len(set(b)) != size or set(a) & set(b) for a, b in sides):
             raise ValueError(f'Invalid controlled image identities: {name}')
     output = output_root / 'experiments/controlled/evaluation'
     output.mkdir(parents=True, exist_ok=True)
     protocol = {'model': 'kandinsky-3', 
                 'keys': keys, 
                 'training_ids': plan['training'],
-                'training_design': 'common_plus_A_vs_common',
+                'training_design': plan.get('design', 'common_plus_A_vs_common'),
                 'training_probe_ids': {name: [row['key'] for row in plan['roles'][name][:8]] for name in ['common', 'validation']},
                 'references': plan['references'], 
                 'designated_ids': [row['key'] for row in plan['roles']['designated']],
@@ -45,8 +46,13 @@ def prepare(plan_path, output_root, dataset_root):
                 'quantile': 'linear',
                 'decision': 't > threshold', 
                 'seed': plan['seed'], 
-                'training_steps': 2000,
+                'training_steps': plan.get('training_steps', 2000),
                 'scope': 'Repeated splits of fixed controlled pairs; fine-tuning membership only, no nominal FPR guarantee'}
+    if 'pair_size' in plan:
+        protocol.update(pair_size=size, test_size=size // 2,
+                        training_rank=plan['rank'], training_learning_rate=plan['learning_rate'])
+        protocol['training_probe_ids'] = {name: [row['key'] for row in plan['roles'][name][:plan.get('probe_size', 8)]]
+                                          for name in plan.get('probe_groups', ['common', 'validation'])}
     path = output / 'protocol.json'
     if path.exists() and json.loads(path.read_text()) != protocol:
         raise ValueError('Controlled evaluation inputs changed: use a separate output root')

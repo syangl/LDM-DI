@@ -105,7 +105,7 @@ def prepare_datasets(dataloaders, clip_model, exclude_indices=None):
 
 
 
-def split_datasets(df):
+def split_datasets(df, target_samples=TARGET_TOTAL_SAMPLES):
     metric_cols = ['laplacian', 'fft']
     scaler = MinMaxScaler()
     df_norm = df.copy()
@@ -150,11 +150,11 @@ def split_datasets(df):
             all_pairs.append((ia, ib))
 
 
-    if len(all_pairs) < TARGET_TOTAL_SAMPLES:
+    if len(all_pairs) < target_samples:
         final_pairs = all_pairs
     else:
         random.shuffle(all_pairs)
-        final_pairs = all_pairs[:TARGET_TOTAL_SAMPLES]
+        final_pairs = all_pairs[:target_samples]
 
     indices_a = [p[0] for p in final_pairs]
     indices_b = [p[1] for p in final_pairs]

@@ -31,7 +31,7 @@ class PairLoader:
         return torch.stack([self.features[int(i)] for i in a]), torch.stack([self.features[int(i)] for i in b])
 
 
-def fit(features, pair, name, directory, repeats=1):
+def fit(features, pair, name, directory, repeats=1, test_size=500):
     """
     Fit DI on an indexed image pair and return its repeated Welch statistics.
 
@@ -41,6 +41,8 @@ def fit(features, pair, name, directory, repeats=1):
     path = directory / f'{name}.npz'
     if path.exists():
         with np.load(path) as saved:
+            if (int(saved['test_size']) if 'test_size' in saved else 500) != test_size:
+                raise ValueError(f'Cached test size changed: {name}')
             if not np.array_equal(saved['pair'], pair):
                 raise ValueError(f'Cached dataset pair changed: {name}')
             if len(saved['t_statistic']) != repeats:
@@ -48,12 +50,20 @@ def fit(features, pair, name, directory, repeats=1):
             return saved['t_statistic'].copy()
     loader = PairLoader(features, {name: pair})
     with (directory / 'fit.log').open('w') as log, contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
-        records, _ = process_single_pair(loader, name, 'D_base_1', 'D_base_2', None, None,
-                                         repeats, 500, seed=attack_args.global_seed)
+        records, _ = process_single_pair(loader, 
+                                         name, 
+                                         'D_base_1', 
+                                         'D_base_2', 
+                                         None, 
+                                         None,
+                                         repeats, 
+                                         test_size, 
+                                         seed=attack_args.global_seed)
     if any(np.isnan(row['t_statistic']) for row in records):
         raise ValueError(f'Undefined Welch statistic: {name}; see {directory / "fit.log"}')
     pending = path.with_suffix('.partial.npz')
     np.savez_compressed(pending, pair=np.asarray(pair, dtype=np.int32),
+                        test_size=test_size,
                         t_statistic=[row['t_statistic'] for row in records],
                         predictions=np.stack([row['predictions'] for row in records]),
                         weights=np.stack([row['weights'] for row in records]),

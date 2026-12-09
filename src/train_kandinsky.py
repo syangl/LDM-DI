@@ -33,9 +33,9 @@ def load_images(rows, dataset_root):
 def probe_loss(pipe, plan, dataset_root):
     pipe.unet.eval()
     result = {}
-    for group in ['common', 'validation']:
+    for group in plan.get('probe_groups', ['common', 'validation']):
         values = []
-        rows = plan['roles'][group][:8]
+        rows = plan['roles'][group][:plan.get('probe_size', 8)]
         for start in range(0, len(rows), 4):
             batch = rows[start:start + 4]
             images = load_images(batch, dataset_root).to('cuda', dtype=torch.float16)
@@ -72,19 +72,21 @@ def train(args):
                 'dataset': plan['dataset'],
                 'steps': args.steps, 
                 'batch_size': 4, 
-                'rank': 8, 
+                'rank': args.rank, 
                 'resolution': 512,
-                'learning_rate': 1e-4, 
+                'learning_rate': args.learning_rate, 
                 'weight_decay': .01, 
                 'seed': 12345,
                 'trainable': 'UNet attention LoRA only', 
                 'augmentation': 'none',
                 'sampling': 'shuffle_without_replacement_each_epoch',
-                'design': 'common_plus_A_vs_common',
-                'probe_ids': {name: [row['key'] for row in plan['roles'][name][:8]]
-                              for name in ['common', 'validation']},
+                'design': plan.get('design', 'common_plus_A_vs_common'),
+                'probe_ids': {name: [row['key'] for row in plan['roles'][name][:plan.get('probe_size', 8)]]
+                              for name in plan.get('probe_groups', ['common', 'validation'])},
                 'probe_timesteps': [100, 500, 900], 
                 'probe_seed': 12345}
+    if args.probe_every:
+        protocol['probe_every'] = args.probe_every
     folder = args.output_root / 'experiments/controlled/training'
     directory = folder / args.side
     directory.mkdir(parents=True, exist_ok=True)
@@ -110,7 +112,7 @@ def train(args):
     pipe.movq.requires_grad_(False)
     pipe.text_encoder.requires_grad_(False)
     set_seed(12345)
-    add_lora(pipe.unet, 8, 'cuda')
+    add_lora(pipe.unet, args.rank, 'cuda')
     parameters = {name: p for name, p in pipe.unet.named_parameters() if p.requires_grad}
     initial = {name: p.detach().cpu().contiguous() for name, p in parameters.items()}
     initial_path = folder / 'initial_adapter.safetensors'
@@ -121,7 +123,7 @@ def train(args):
             raise ValueError('Shared adapter initialization changed')
     else:
         save_file(initial, initial_path)
-    optimizer = torch.optim.AdamW(parameters.values(), lr=1e-4, weight_decay=.01)
+    optimizer = torch.optim.AdamW(parameters.values(), lr=args.learning_rate, weight_decay=.01)
     scaler = torch.amp.GradScaler('cuda')
     completed = 0
     if saved is not None:
@@ -182,7 +184,7 @@ def train(args):
             print(args.side, row, flush=True)
             loss_sum = 0.0
             window_steps = 0
-        if step + 1 in [100, args.steps]:
+        if step + 1 in [100, args.steps] or (args.probe_every and (step + 1) % args.probe_every == 0):
             with (directory / 'loss_probe.jsonl').open('a') as log:
                 log.write(json.dumps({'step': step + 1, 'loss': probe_loss(pipe, plan, args.dataset_root)}) + '\n')
     save_file(adapter, export)
@@ -202,10 +204,15 @@ if __name__ == '__main__':
     parser.add_argument('--output-root', type=Path, required=True)
     parser.add_argument('--side', choices=['included', 'excluded'], required=True)
     parser.add_argument('--steps', type=int, default=2000)
+    parser.add_argument('--rank', type=int, default=8)
+    parser.add_argument('--learning-rate', type=float, default=1e-4)
+    parser.add_argument('--probe-every', type=int, default=0)
     parser.add_argument('--stop-after', type=int, choices=[100])
     args = parser.parse_args()
     if args.steps < 1:
         parser.error('steps must be positive')
+    if args.rank < 1 or not 0 < args.learning_rate < float('inf') or args.probe_every < 0:
+        parser.error('rank and learning-rate must be positive and finite, probe-every must be nonnegative')
     if args.stop_after is not None and args.stop_after > args.steps:
         parser.error('stop-after must not exceed the training budget')
     train(args)
