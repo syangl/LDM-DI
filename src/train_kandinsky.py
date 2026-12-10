@@ -153,18 +153,35 @@ def train(args):
         noise = torch.randn(latent.shape, generator=generator, device='cuda', dtype=latent.dtype)
         timesteps = torch.randint(0, pipe.scheduler.config.num_train_timesteps, (len(rows),), generator=generator, device='cuda')
         noisy = pipe.scheduler.add_noise(latent, noise, timesteps)
-        prediction = pipe.unet(noisy, timesteps, encoder_hidden_states=encoded[0], encoder_attention_mask=encoded[2]).sample
         if pipe.scheduler.config.prediction_type != 'epsilon':
             raise ValueError('Kandinsky scheduler must predict epsilon')
-        loss = torch.nn.functional.mse_loss(prediction.float(), noise.float())
-        if not torch.isfinite(loss):
-            raise ValueError(f'Nonfinite loss at step {step + 1}')
-        optimizer.zero_grad(set_to_none=True)
-        scaler.scale(loss).backward()
-        scaler.unscale_(optimizer)
-        gradient_norm = torch.nn.utils.clip_grad_norm_(list(parameters.values()), 1.0, error_if_nonfinite=True)
-        scaler.step(optimizer)
-        scaler.update()
+        # Complete one optimizer update on this batch after AMP adjusts an overflowing scale.
+        while True:
+            prediction = pipe.unet(noisy, timesteps, encoder_hidden_states=encoded[0], encoder_attention_mask=encoded[2]).sample
+            loss = torch.nn.functional.mse_loss(prediction.float(), noise.float())
+            if not torch.isfinite(loss):
+                raise ValueError(f'Nonfinite loss at step {step + 1}')
+            optimizer.zero_grad(set_to_none=True)
+            scaler.scale(loss).backward()
+            scaler.unscale_(optimizer)
+            if not torch.stack([torch.isfinite(p.grad).all() for p in parameters.values()]).all():
+                scale = scaler.get_scale()
+                if scale <= 1:
+                    raise ValueError(f'Nonfinite gradients at unit loss scale, step {step + 1}')
+                scaler.step(optimizer)
+                scaler.update()
+                row = {'step': step + 1, 
+                       'loss': float(loss.detach()),
+                       'scale_before': scale, 
+                       'scale_after': scaler.get_scale()}
+                with (directory / 'amp_overflows.jsonl').open('a') as log:
+                    log.write(json.dumps(row) + '\n')
+                print(args.side, 'AMP overflow, recomputing the same batch', row, flush=True)
+                continue
+            gradient_norm = torch.nn.utils.clip_grad_norm_(list(parameters.values()), 1.0, error_if_nonfinite=True)
+            scaler.step(optimizer)
+            scaler.update()
+            break
         loss_sum += loss.detach()
         window_steps += 1
         if (step + 1) % 100 == 0 or step + 1 == end_step:
