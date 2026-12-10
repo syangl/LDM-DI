@@ -20,7 +20,6 @@ from exp_utils.dataset_process_util.prepare_controlled_evaluation import prepare
 root = Path(args.output_root)
 datasets = Path(args.local_dataset_path).resolve()
 cache = Path(args.calibration_cache)
-project = Path(__file__).resolve().parents[4]
 rng = random.Random(12345)
 metadata = {}
 
@@ -40,7 +39,9 @@ def record(source, index):
 
 catalog = 'commoncatalog_cc_by_sa'
 original = json.loads((cache / 'target_pairs.json').read_text())[catalog]
-dev = json.loads((project / 'tmp/tmp_code/nonmember/results/catalog_loss_probe_20261209/plan.json').read_text())
+if not args.development_plan:
+    raise ValueError('Set --development_plan to the development image-role manifest')
+dev = json.loads(Path(args.development_plan).read_text())
 development = {r['key'] for rows in dev['roles'].values() for r in rows}
 ids = [int(i) for source, i in original[0]]
 rng.shuffle(ids)

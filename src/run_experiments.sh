@@ -41,6 +41,9 @@ Stages:
                   linear empirical quantile at the configured significance level.
                   Save fits, statistics, and threshold.json under
                   experiments/nonmember/evaluation/calibration_expanded/.
+  sdxl_main       Evaluate SDXL on the original main experiment pairs.
+                  Set PREPARED_FEATURES to the SDXL feature table and
+                  CALIBRATION_CACHE_ROOT to the original image-pair cache.
   controlled_evaluation
                   Set CONTROLLED_SIDE and CONTROLLED_PHASE (calibration or evaluation).
   kandinsky_train Train paired Kandinsky-3 attention LoRA adapters.
@@ -105,7 +108,7 @@ EOF
 stage=${1:-}
 case "$stage" in
   -h|--help) usage; exit 0 ;;
-  all|prepare|features|nonmember_features|nonmember_clip|nonmember_plan|nonmember_calibration|source_null_prepare|controlled_prepare|kandinsky_train|nonmember_evaluation|controlled_evaluation|rq1|rq2|rq3|rq4|rq5|rq6|similarity|ablation|baselines|resampling|representation|plots|mia) shift ;;
+  all|prepare|features|sdxl_main|nonmember_features|nonmember_clip|nonmember_plan|nonmember_calibration|source_null_prepare|controlled_prepare|kandinsky_train|nonmember_evaluation|controlled_evaluation|rq1|rq2|rq3|rq4|rq5|rq6|similarity|ablation|baselines|resampling|representation|plots|mia) shift ;;
   *) usage >&2; exit 2 ;;
 esac
 
@@ -159,6 +162,15 @@ if [[ "$stage" == nonmember_evaluation ]]; then
   : "${NONMEMBER_PHASE:?Set NONMEMBER_PHASE to development, freeze or evaluation}"
   : "${CALIBRATION_CACHE_ROOT:?Set CALIBRATION_CACHE_ROOT to saved CLIP and target-pair metadata}"
   CALIBRATION_CACHE_ROOT=$(absolute_path "$CALIBRATION_CACHE_ROOT")
+fi
+if [[ "$stage" == sdxl_main ]]; then
+  : "${PREPARED_FEATURES:?Set PREPARED_FEATURES to the saved SDXL feature table}"
+  : "${CALIBRATION_CACHE_ROOT:?Set CALIBRATION_CACHE_ROOT to the original image-pair cache}"
+  PREPARED_FEATURES=$(absolute_path "$PREPARED_FEATURES")
+  CALIBRATION_CACHE_ROOT=$(absolute_path "$CALIBRATION_CACHE_ROOT")
+fi
+if [[ -n "${NONMEMBER_INPUT_ROOT:-}" ]]; then
+  NONMEMBER_INPUT_ROOT=$(absolute_path "$NONMEMBER_INPUT_ROOT")
 fi
 if [[ "$stage" == nonmember_plan ]]; then
   : "${CALIBRATION_CACHE_ROOT:?Set CALIBRATION_CACHE_ROOT to the saved calibration cache}"
@@ -325,6 +337,12 @@ if [[ "$stage" == nonmember_plan ]]; then
     --prepared_features "$SCNS_FEATURES"
   exit 0
 fi
+if [[ "$stage" == sdxl_main ]]; then
+  python src/exp_utils/mi_util/sdxl_main_evaluation.py "${experiment_args[@]}" \
+    --model_name sdxl-base-1.0 --prepared_features "$PREPARED_FEATURES" \
+    --calibration_cache "$CALIBRATION_CACHE_ROOT"
+  exit 0
+fi
 if [[ "$stage" == nonmember_calibration ]]; then
   python src/exp_utils/mi_util/nonmember_calibration.py "${experiment_args[@]}" \
     --model_name "${NONMEMBER_MODEL:-$sd}"
@@ -344,9 +362,11 @@ if [[ "$stage" == kandinsky_train ]]; then
   exit 0
 fi
 if [[ "$stage" == nonmember_evaluation ]]; then
+  input_args=()
+  if [[ -n "${NONMEMBER_INPUT_ROOT:-}" ]]; then input_args=(--nonmember_input_root "$NONMEMBER_INPUT_ROOT"); fi
   python src/exp_utils/mi_util/nonmember_evaluation.py "${experiment_args[@]}" \
     --model_name "${NONMEMBER_MODEL:-$sd}" \
-    --nonmember_phase "$NONMEMBER_PHASE" --calibration_cache "$CALIBRATION_CACHE_ROOT"
+    --nonmember_phase "$NONMEMBER_PHASE" --calibration_cache "$CALIBRATION_CACHE_ROOT" "${input_args[@]}"
   exit 0
 fi
 if [[ "$stage" == controlled_prepare ]]; then

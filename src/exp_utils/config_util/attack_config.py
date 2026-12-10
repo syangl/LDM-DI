@@ -123,7 +123,9 @@ def create_parser():
                         help="Controlled model training side")
     parser.add_argument("--nonmember_phase", choices=["development", "freeze", "evaluation"],
                         help="Explicit nonmember evaluation phase")
+    parser.add_argument("--nonmember_input_root", help="Read-only nonmember directory containing clip embeddings and evaluation trials")
     parser.add_argument("--calibration_cache", help="Saved calibration image IDs and original SCNS pairs")
+    parser.add_argument("--development_plan", help="Development image-role manifest used to record overlap with controlled training")
     parser.add_argument("--reference_manifest", help="Source image IDs for controlled preparation")
     parser.add_argument("--output_root", default=os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../exp_data")), help="Project output root containing experiments and plot_analyze")
     parser.add_argument("--metadata_root", help="Directory containing saved D_base and hold-out metadata")

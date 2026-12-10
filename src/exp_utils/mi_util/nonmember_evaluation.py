@@ -31,6 +31,7 @@ def main():
     args = attack_args
     torch.set_num_threads(1)
     root = Path(args.output_root) / 'experiments/nonmember'
+    input_root = Path(args.nonmember_input_root) if args.nonmember_input_root else root
     phase = args.nonmember_phase
     if phase is None:
         raise ValueError('Set nonmember_phase explicitly')
@@ -81,13 +82,13 @@ def main():
     clip_lookup = {f'{source}_{index}': i for i, (source, index) in enumerate(old_keys)}
     with np.load(cache / 'clip_embeddings.npz') as saved:
         reference_clip = saved['embedding'][[clip_lookup[key] for key in reference_keys]]
-    with np.load(root / 'clip/suspect_embeddings.npz') as saved:
+    with np.load(input_root / 'clip/suspect_embeddings.npz') as saved:
         if saved['indices'].tolist() != inputs['suspect_ids']:
             raise ValueError('Suspect CLIP IDs differ from the frozen trial pool')
         suspect_clip = saved['embedding']
     # Compute all suspect-reference cosine similarities for reference selection.
     similarities = suspect_clip.astype(np.float32) @ reference_clip.astype(np.float32).T
-    with np.load(root / 'evaluation/trials.npz') as saved:
+    with np.load(input_root / 'evaluation/trials.npz') as saved:
         original = saved['original']
         development = saved[phase]
     alpha = inputs['protocol']['alpha']
