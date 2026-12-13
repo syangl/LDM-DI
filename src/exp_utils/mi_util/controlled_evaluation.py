@@ -24,10 +24,10 @@ def collect_features(root, side, protocol):
     expected = {'model': 'kandinsky-3', 
                 'side': side, 
                 'steps': protocol['training_steps'],
-                'rank': protocol.get('training_rank', 8), 
+                'rank': protocol['training_rank'],
                 'batch_size': 4, 
                 'resolution': 512, 
-                'learning_rate': protocol.get('training_learning_rate', 1e-4), 
+                'learning_rate': protocol['training_learning_rate'],
                 'seed': 12345,
                 'training_ids': protocol['training_ids'][side],
                 'sampling': 'shuffle_without_replacement_each_epoch', 
@@ -110,7 +110,7 @@ def main():
     if args.controlled_phase == 'calibration':
         values = []
         for number, pair in enumerate(pairs['calibration']):
-            values.extend(fit(features, pair, f'cal_{number:04}', directory, test_size=protocol.get('test_size', 500)))
+            values.extend(fit(features, pair, f'cal_{number:04}', directory, test_size=protocol['test_size']))
         if len(values) != protocol['calibration_pairs'] or not np.isfinite(values).all():
             raise ValueError('Controlled calibration is incomplete or nonfinite')
         thresholds = {'standard': float(norm.ppf(1 - protocol['alpha'])),
@@ -123,7 +123,7 @@ def main():
     if frozen['protocol'] != protocol or frozen['side'] != side:
         raise ValueError('Controlled calibration protocol changed')
     statistics = {name: fit(features, pairs[name], name, directory, repeats=protocol['repeats_per_condition'],
-                           test_size=protocol.get('test_size', 500))
+                           test_size=protocol['test_size'])
                   for name in protocol['references']}
     rows = summarize(statistics, frozen['thresholds'], side, protocol['scope'])
     pd.DataFrame(rows).to_csv(directory / 'summary.csv', index=False)

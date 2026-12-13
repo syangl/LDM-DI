@@ -33,9 +33,9 @@ def load_images(rows, dataset_root):
 def probe_loss(pipe, plan, dataset_root):
     pipe.unet.eval()
     result = {}
-    for group in plan.get('probe_groups', ['common', 'validation']):
+    for group in plan['probe_groups']:
         values = []
-        rows = plan['roles'][group][:plan.get('probe_size', 8)]
+        rows = plan['roles'][group][:plan['probe_size']]
         for start in range(0, len(rows), 4):
             batch = rows[start:start + 4]
             images = load_images(batch, dataset_root).to('cuda', dtype=torch.float16)
@@ -80,9 +80,9 @@ def train(args):
                 'trainable': 'UNet attention LoRA only', 
                 'augmentation': 'none',
                 'sampling': 'shuffle_without_replacement_each_epoch',
-                'design': plan.get('design', 'common_plus_A_vs_common'),
-                'probe_ids': {name: [row['key'] for row in plan['roles'][name][:plan.get('probe_size', 8)]]
-                              for name in plan.get('probe_groups', ['common', 'validation'])},
+                'design': plan['design'],
+                'probe_ids': {name: [row['key'] for row in plan['roles'][name][:plan['probe_size']]]
+                              for name in plan['probe_groups']},
                 'probe_timesteps': [100, 500, 900], 
                 'probe_seed': 12345}
     if args.probe_every:
@@ -220,10 +220,10 @@ if __name__ == '__main__':
     parser.add_argument('--dataset-root', type=Path, required=True)
     parser.add_argument('--output-root', type=Path, required=True)
     parser.add_argument('--side', choices=['included', 'excluded'], required=True)
-    parser.add_argument('--steps', type=int, default=2000)
-    parser.add_argument('--rank', type=int, default=8)
-    parser.add_argument('--learning-rate', type=float, default=1e-4)
-    parser.add_argument('--probe-every', type=int, default=0)
+    parser.add_argument('--steps', type=int, default=15625)
+    parser.add_argument('--rank', type=int, default=32)
+    parser.add_argument('--learning-rate', type=float, default=3e-4)
+    parser.add_argument('--probe-every', type=int, default=1000)
     parser.add_argument('--stop-after', type=int, choices=[100])
     args = parser.parse_args()
     if args.steps < 1:

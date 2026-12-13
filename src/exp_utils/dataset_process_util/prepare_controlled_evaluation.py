@@ -1,5 +1,5 @@
 """
-Bind disjoint mixed-Q SCNS pairs and controlled references to per-source feature views.
+Bind SCNS pairs and CommonCatalog references to per-source feature views.
 """
 import argparse
 import json
@@ -11,7 +11,7 @@ import numpy as np
 
 def prepare(plan_path, output_root, dataset_root):
     plan = json.loads(plan_path.read_text())
-    size = plan.get('pair_size', 1000)
+    size = plan['pair_size']
     records = {row['key']: row for rows in plan['roles'].values() for row in rows}
     calibration = plan['roles']['calibration']
     required = {row['key'] for row in plan['roles']['designated'] + calibration}
@@ -35,8 +35,9 @@ def prepare(plan_path, output_root, dataset_root):
     protocol = {'model': 'kandinsky-3', 
                 'keys': keys, 
                 'training_ids': plan['training'],
-                'training_design': plan.get('design', 'common_plus_A_vs_common'),
-                'training_probe_ids': {name: [row['key'] for row in plan['roles'][name][:8]] for name in ['common', 'validation']},
+                'training_design': plan['design'],
+                'training_probe_ids': {name: [row['key'] for row in plan['roles'][name][:plan['probe_size']]]
+                                       for name in plan['probe_groups']},
                 'references': plan['references'], 
                 'designated_ids': [row['key'] for row in plan['roles']['designated']],
                 'calibration_pairs': 400, 
@@ -46,13 +47,12 @@ def prepare(plan_path, output_root, dataset_root):
                 'quantile': 'linear',
                 'decision': 't > threshold', 
                 'seed': plan['seed'], 
-                'training_steps': plan.get('training_steps', 2000),
+                'training_steps': plan['training_steps'],
+                'pair_size': size,
+                'test_size': size // 2,
+                'training_rank': plan['rank'],
+                'training_learning_rate': plan['learning_rate'],
                 'scope': 'Repeated splits of fixed controlled pairs; fine-tuning membership only, no nominal FPR guarantee'}
-    if 'pair_size' in plan:
-        protocol.update(pair_size=size, test_size=size // 2,
-                        training_rank=plan['rank'], training_learning_rate=plan['learning_rate'])
-        protocol['training_probe_ids'] = {name: [row['key'] for row in plan['roles'][name][:plan.get('probe_size', 8)]]
-                                          for name in plan.get('probe_groups', ['common', 'validation'])}
     path = output / 'protocol.json'
     if path.exists() and json.loads(path.read_text()) != protocol:
         raise ValueError('Controlled evaluation inputs changed: use a separate output root')

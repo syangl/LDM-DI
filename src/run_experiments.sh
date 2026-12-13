@@ -46,18 +46,18 @@ Stages:
                   CALIBRATION_CACHE_ROOT to the original image-pair cache.
   controlled_evaluation
                   Set CONTROLLED_SIDE and CONTROLLED_PHASE (calibration or evaluation).
-  kandinsky_train Train paired Kandinsky-3 attention LoRA adapters.
+  kandinsky_train Train CommonCatalog Kandinsky-3 attention LoRA adapters.
                   Set CONTROLLED_SIDE to included or excluded.
                   Set CONTROLLED_STOP_AFTER=100 for the first checkpoint check,
-                  then unset it to continue the same 2000-step training run.
+                  then unset it to continue the same full-step training run.
   nonmember_evaluation
                   Set NONMEMBER_PHASE to development, freeze or evaluation.
                   Set CALIBRATION_CACHE_ROOT to saved CLIP and target-pair metadata.
   controlled_prepare
-                  Set REFERENCE_MANIFEST to the saved 9000-image source IDs
-                  and CALIBRATION_CACHE_ROOT to cached CLIP/texture features.
-                  Prepare mixed-Q common2000, A1000, validation1000,
-                  reference2000 and calibration3000, with disjoint image IDs.
+                  Prepare CommonCatalog inclusion and LAION exclusion sets
+                  (500 images each), two references and 400 SCNS pairs.
+                  Set DEVELOPMENT_PLAN to the development image-role manifest
+                  and CALIBRATION_CACHE_ROOT to the main calibration cache.
   source_null_prepare
                   Prepare NoCaps nonmember suspects and a separate
                   COCO/LAION-2B reference and SCNS pool using existing scores.
@@ -146,7 +146,13 @@ if [[ "$stage" == nonmember_clip || "$stage" == nonmember_plan ]]; then
   : "${NONMEMBER_MANIFEST:?Set NONMEMBER_MANIFEST to the source manifest.json}"
   NONMEMBER_MANIFEST=$(absolute_path "$NONMEMBER_MANIFEST")
 fi
-if [[ "$stage" == controlled_prepare || "$stage" == source_null_prepare ]]; then
+if [[ "$stage" == controlled_prepare ]]; then
+  : "${DEVELOPMENT_PLAN:?Set DEVELOPMENT_PLAN to the development image-role manifest}"
+  : "${CALIBRATION_CACHE_ROOT:?Set CALIBRATION_CACHE_ROOT to the main calibration cache}"
+  DEVELOPMENT_PLAN=$(absolute_path "$DEVELOPMENT_PLAN")
+  CALIBRATION_CACHE_ROOT=$(absolute_path "$CALIBRATION_CACHE_ROOT")
+fi
+if [[ "$stage" == source_null_prepare ]]; then
   : "${REFERENCE_MANIFEST:?Set REFERENCE_MANIFEST to the 9000-image source sample_manifest.json}"
   : "${CALIBRATION_CACHE_ROOT:?Set CALIBRATION_CACHE_ROOT to cached image embeddings and textures}"
   REFERENCE_MANIFEST=$(absolute_path "$REFERENCE_MANIFEST")
@@ -370,8 +376,8 @@ if [[ "$stage" == nonmember_evaluation ]]; then
   exit 0
 fi
 if [[ "$stage" == controlled_prepare ]]; then
-  python "$data_scripts/prepare_controlled_data.py" "${experiment_args[@]}" \
-    --reference_manifest "$REFERENCE_MANIFEST" --calibration_cache "$CALIBRATION_CACHE_ROOT"
+  python "$data_scripts/prepare_catalog_controlled.py" "${experiment_args[@]}" \
+    --development_plan "$DEVELOPMENT_PLAN" --calibration_cache "$CALIBRATION_CACHE_ROOT"
   exit 0
 fi
 if [[ "$stage" == source_null_prepare ]]; then
