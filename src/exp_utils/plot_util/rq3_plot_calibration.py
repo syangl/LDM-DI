@@ -178,10 +178,10 @@ def plot_3models_kde(results_root, output_dir, alpha=0.001, k_base=400):
         tau_calibrated = metrics['tau_cal']
 
         sns.kdeplot(hold_hold_stats, ax=ax, color='gray', fill=True, alpha=0.4, linewidth=0, 
-                    label=r'True Non-member ($D_{\text{hold}}$ vs. $D_{\text{hold}}$)')
+                    label=r'FPR Evaluation Pair ($D^1_{\text{hold}}$ vs. $D^2_{\text{hold}}$)')
 
         sns.kdeplot(sus_hold_stats, ax=ax, color='#1F77B4', fill=True, alpha=0.4, linewidth=0, 
-                    label=r'True Member ($D_{\text{sus}}$ vs. $D_{\text{hold}}$)')
+                    label=r'Target Detection Pair ($D_{\text{sus}}$ vs. $D_{\text{hold}}$)')
 
         ax.axvline(x=tau_std, color='black', linestyle=':', linewidth=4, 
                     label=f'Standard DI $\\tau_{{std}}$')
@@ -208,7 +208,7 @@ def plot_3models_kde(results_root, output_dir, alpha=0.001, k_base=400):
 
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc='upper center', bbox_to_anchor=(0.52, 1.15), 
-               ncol=4, frameon=False, columnspacing=1.5, handlelength=2.5)
+               ncol=4, frameon=False, columnspacing=1.5, handlelength=1.5)
 
     plt.tight_layout()
 
