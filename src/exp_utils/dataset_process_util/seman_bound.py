@@ -1,5 +1,6 @@
 import numpy as np
 from sklearn.decomposition import PCA
+from sklearn.model_selection import train_test_split
 from transformers import AutoTokenizer
 import clip
 import torch
@@ -10,10 +11,8 @@ current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(os.path.dirname(current_dir))
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
-from exp_utils.dataset_process_util.distribution_metrics import fit_c2st
 from exp_utils.load_util.load_data import create_dataset_dataloader
 from exp_utils.config_util.attack_config import attack_args, dataset_plot_names, STATISTIC_ROOT_PATH, TRAIN_OUTPUT_DIR, dataset_config_1, HOLD_OUT_OUTPUT_DIR, dataset_config_2
-
 
 
 def extract_clip_features(image_tensors, batch_size=32):
@@ -40,19 +39,40 @@ def test_distribution_similarity(features1, features2):
     Test Distribution similarity between two datasets.
     """
     print("Training classifier model...")
-    clf_acc, classifier, split = fit_c2st(features1, features2, attack_args.global_seed)
     model_save_path = os.path.join(test_sim_dir, f"{PAIR_NAME}_classifier.pt")
+    split_seed = 0
+    X = torch.FloatTensor(np.vstack([features1, features2]))
+    y = torch.cat([torch.ones(len(features1)), torch.zeros(len(features2))])
+    train, test = train_test_split(np.arange(len(X)), test_size=0.8, random_state=split_seed)
+    X_train, y_train = X[train], y[train]
+
+    torch.save(torch.get_rng_state(), os.path.join(test_sim_dir, f"{PAIR_NAME}_classifier_rng.pt"))
+    classifier = torch.nn.Sequential(torch.nn.Linear(X.shape[1], 1), torch.nn.Sigmoid())
+    criterion = torch.nn.BCELoss()
+    optimizer = torch.optim.SGD(classifier.parameters(), lr=0.01)
+    for _ in range(1000):
+        optimizer.zero_grad()
+        loss = criterion(classifier(X_train).squeeze(), y_train)
+        loss.backward()
+        optimizer.step()
+
+    classifier.eval()
+    with torch.no_grad():
+        pred = classifier(X[test]).squeeze() > 0.5
+        clf_acc = (pred == y[test]).float().mean().item()
+
     torch.save(classifier.state_dict(), model_save_path)
+    protocol = {'global_seed': attack_args.global_seed,
+                'test_size': 0.8,
+                'stratified': False,
+                'split_seed': split_seed,
+                'epochs': 1000,
+                'optimizer': 'SGD lr=0.01',
+                'split_indices': {'train': train.tolist(), 'test': test.tolist()},
+                'classifier_device': 'cpu',
+                'torch_version': torch.__version__}
     with open(model_save_path.replace('_classifier.pt', '_protocol.json'), 'w') as f:
-        json.dump({'global_seed': attack_args.global_seed, 
-                   'test_size': 0.8, 
-                   'stratified': True,
-                   'epochs': 1000, 
-                   'optimizer': 'SGD lr=0.01', 
-                   'split_indices': split,
-                   'classifier_device': 'cpu', 
-                   'torch_version': torch.__version__}, 
-                  f, indent=2)
+        json.dump(protocol, f, indent=2)
 
     print(f"Classifier Accuracy: {clf_acc:.4f}")
     print(f"---------------------------------")
@@ -65,8 +85,6 @@ def test_distribution_similarity(features1, features2):
     return result, classifier
 
 if __name__ == "__main__":
-    torch.manual_seed(attack_args.global_seed)
-    np.random.seed(attack_args.global_seed)
     # create_dataset_dataloader needs to load the tokenizer, although we do not use the tokenizer here
     tokenizer = AutoTokenizer.from_pretrained(os.path.join(attack_args.base_model_id, "tokenizer"), use_fast=False)
 
@@ -78,13 +96,18 @@ if __name__ == "__main__":
         32,  
         need_save=False)
     
+    # Keep the two samples disjoint when both come from the same image pool.
+    exclude_indices = None
+    if dataset_config_1['load_path'] == dataset_config_2['load_path']:
+        exclude_indices = {sample['index'] for sample in dataloader1.dataset.data}
     dataloader2, _ = create_dataset_dataloader(
         HOLD_OUT_OUTPUT_DIR,
         dataset_config_2,
         tokenizer,
         224,
         32,
-        need_save=False)
+        need_save=False,
+        exclude_indices=exclude_indices)
 
     # get plot dataset names
     DATASET1_NAME = "Dataset 1"
@@ -100,11 +123,6 @@ if __name__ == "__main__":
 
     PAIR_NAME = (attack_args.metric_group if attack_args.metric_group not in (None, 'classifier_validation')
                  else f"{DATASET1_NAME}_{DATASET2_NAME}")
-
-    # Image order makes saved split indices reproducible.
-    for dataloader in [dataloader1, dataloader2]:
-        dataloader.dataset.data.sort(key=lambda row: (row['image_path'].split('/')[-4],
-                                                      int(os.path.splitext(os.path.basename(row['image_path']))[0])))
 
     dataset1, dataset2 = [], []
     print("Loading images from dataset 1...")
